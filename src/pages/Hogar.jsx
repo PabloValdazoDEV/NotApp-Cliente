@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FaUserGroup } from "react-icons/fa6";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,7 +58,6 @@ export default function Hogar() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hogar_id } = useParams();
   const userContext = useAtomValue(user);
-  const swipeStartX = useRef(null);
 
   // UseStates
   const [elementParams, setElementParams] = useState({
@@ -101,25 +100,6 @@ export default function Hogar() {
       category: "",
     });
   }, []);
-
-  const handleSwipeEnd = (event) => {
-    if (swipeStartX.current === null) return;
-
-    const deltaX = event.changedTouches[0].clientX - swipeStartX.current;
-    swipeStartX.current = null;
-
-    if (Math.abs(deltaX) < 70) return;
-
-    const canSeeMembers = isOwner || isAdmin;
-    if (active.listas) {
-      setHogarSection(deltaX < 0 ? "productos" : canSeeMembers ? "hogar" : "productos");
-      return;
-    }
-
-    if (active.productos || active.hogar) {
-      setHogarSection("lista");
-    }
-  };
 
   const { register, handleSubmit, reset } = useForm();
 
@@ -337,10 +317,6 @@ export default function Hogar() {
     <>
       <main
         className="relative h-full flex flex-col justify-center items-center gap-5 "
-        onTouchStart={(event) => {
-          swipeStartX.current = event.touches[0].clientX;
-        }}
-        onTouchEnd={handleSwipeEnd}
       >
         {/* <div className="flex flex-row justify-center gap-3 items-center">
           <div

@@ -58,6 +58,27 @@ const getImageSearchRows = (response) => {
     .filter((image) => image.url);
 };
 
+const normalizeImageUrl = (url) => {
+  try {
+    const parsedUrl = new URL(url);
+    parsedUrl.hash = "";
+    parsedUrl.search = "";
+    return parsedUrl.toString();
+  } catch {
+    return url;
+  }
+};
+
+const mergeUniqueImageRows = (currentRows, nextRows) => {
+  const currentUrls = new Set(
+    currentRows.map((image) => normalizeImageUrl(image.url))
+  );
+  return [
+    ...currentRows,
+    ...nextRows.filter((image) => !currentUrls.has(normalizeImageUrl(image.url))),
+  ];
+};
+
 export default function ModalItem({
   onClickClosed,
   data,
@@ -80,12 +101,14 @@ export default function ModalItem({
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [imageRemoved, setImageRemoved] = useState(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState("");
+  const [imageSearchRows, setImageSearchRows] = useState([]);
   const [connectionInfo, setConnectionInfo] = useState({
     isOnline: navigator.onLine,
     effectiveType: navigator.connection?.effectiveType || "",
     saveData: Boolean(navigator.connection?.saveData),
   });
   const lastImageSearchCriteriaRef = useRef("");
+  const imageSearchAttemptRef = useRef(0);
 
   const {
     handleSubmit,
@@ -198,15 +221,52 @@ export default function ModalItem({
     reset: resetImageSearch,
   } = useMutation({
     mutationFn: searchItemImages,
-    onSuccess: (response) => {
+    onSuccess: (response, variables = {}) => {
       if (response?.success === false) {
         toast.error(response.message);
         return;
       }
 
-      if (getImageSearchRows(response).length === 0) {
+      const nextRows = getImageSearchRows(response);
+      const currentUrls = new Set(
+        imageSearchRows.map((image) => normalizeImageUrl(image.url))
+      );
+      const hasNewRows = nextRows.some(
+        (image) => !currentUrls.has(normalizeImageUrl(image.url))
+      );
+
+      if (nextRows.length === 0) {
         toast("No se han encontrado imágenes para este producto");
+        return;
       }
+
+      if (!hasNewRows && (variables.__retryCount || 0) < 2) {
+        const nextAttempt = (variables.searchAttempt || 0) + 1;
+        imageSearchAttemptRef.current = nextAttempt;
+        mutateSearchImages({
+          ...variables,
+          excludedImageUrls: [
+            ...(variables.excludedImageUrls || []),
+            ...nextRows.map((image) => image.url),
+          ],
+          page: (variables.page || 1) + 1,
+          offset: (variables.offset || 0) + 6,
+          searchAttempt: nextAttempt,
+          refresh: Date.now(),
+          __retryCount: (variables.__retryCount || 0) + 1,
+        });
+        return;
+      }
+
+      setImageSearchRows((currentRows) => {
+        const mergedRows = mergeUniqueImageRows(currentRows, nextRows);
+
+        if (mergedRows.length === currentRows.length) {
+          toast("No se han encontrado fotos nuevas");
+        }
+
+        return mergedRows;
+      });
     },
     onError: () => {
       toast.error("No se han podido buscar imágenes");
@@ -278,8 +338,7 @@ export default function ModalItem({
     ),
     supermarket,
   });
-  const imageSearchRows = getImageSearchRows(imageSearchData);
-  const hasSearchedImages = Boolean(imageSearchData);
+  const hasSearchedImages = Boolean(imageSearchData) || imageSearchRows.length > 0;
   const hasPoorConnection =
     !connectionInfo.isOnline ||
     connectionInfo.saveData ||
@@ -299,7 +358,9 @@ export default function ModalItem({
 
     resetImageSearch();
     lastImageSearchCriteriaRef.current = "";
+    imageSearchAttemptRef.current = 0;
     setSelectedImageUrl("");
+    setImageSearchRows([]);
   }, [currentImageSearchKey, resetImageSearch]);
 
   const onSearchImages = () => {
@@ -312,6 +373,10 @@ export default function ModalItem({
     }
 
     lastImageSearchCriteriaRef.current = currentImageSearchKey;
+    const searchAttempt = hasSearchedImages
+      ? imageSearchAttemptRef.current + 1
+      : 0;
+    imageSearchAttemptRef.current = searchAttempt;
     mutateSearchImages({
       name,
       description,
@@ -319,7 +384,18 @@ export default function ModalItem({
       categories: [categories.first, categories.second, categories.third].filter(
         Boolean
       ),
+      excludedImageUrls: [
+        ...imageSearchRows.map((image) => image.url),
+        selectedImageUrl,
+        visibleImageUrl,
+      ].filter(Boolean),
+      page: searchAttempt + 1,
+      offset: imageSearchRows.length,
+      limit: 6,
+      searchAttempt,
+      avoidDuplicates: true,
       refresh: Date.now(),
+      __retryCount: 0,
     });
   };
 
@@ -435,7 +511,7 @@ export default function ModalItem({
                   )}
                   {imageSearchRows.length > 0 && (
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {imageSearchRows.slice(0, 6).map((image) => {
+                      {imageSearchRows.slice(-6).map((image) => {
                         const isSelected = selectedImageUrl === image.url;
 
                         return (

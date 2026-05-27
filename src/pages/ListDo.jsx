@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "react-router";
 import CardItemList from "../components/Cards/CardItemList";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import toast from "react-hot-toast";
 import { getList, updateItemList } from "../api/list";
@@ -16,9 +16,11 @@ import { ListSkeleton } from "../components/Skeleton/Skeleton";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import ModalItem from "../components/Modal/ModalItem";
-import { MdOutlineAddShoppingCart } from "react-icons/md";
+import { MdOutlineAddShoppingCart, MdRefresh } from "react-icons/md";
 
 const PENDING_ACTIONS_KEY = "notapp:listdo:pending-actions";
+const SOCKET_DOWN_REFRESH_MS = 6000;
+const BACKGROUND_REFRESH_MS = 30000;
 const ITEM_STATUSES = {
   PENDING: "PENDING",
   FOUND: "FOUND",
@@ -120,9 +122,37 @@ const getPurchasedState = (purchasedQuantity, quantity, statusOverride) => {
   };
 };
 
+const applyPendingActionsToItems = (serverItems, pendingActions) => {
+  if (!Array.isArray(serverItems) || pendingActions.length === 0) {
+    return serverItems;
+  }
+
+  const actionsByItemId = new Map(
+    pendingActions.map((action) => [action.item_list_id, action])
+  );
+
+  return serverItems.map((item) => {
+    const pendingAction = actionsByItemId.get(item.id);
+    if (!pendingAction) return item;
+
+    const status =
+      pendingAction.status ||
+      (pendingAction.check_take ? ITEM_STATUSES.FOUND : ITEM_STATUSES.PENDING);
+
+    return {
+      ...item,
+      status,
+      purchased_quantity: pendingAction.purchased_quantity,
+      check_take: status === ITEM_STATUSES.FOUND,
+    };
+  });
+};
+
 export default function ListDo() {
   const { hogar_id, list_id } = useParams();
   const navigate = useNavigate();
+  const pendingActionsRef = useRef([]);
+  const lastServerSyncAtRef = useRef(0);
   const [items, setItems] = useState(() => readCachedItems(list_id));
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -140,6 +170,7 @@ export default function ListDo() {
   const {
     data: dataList,
     isLoading,
+    isFetching,
     error,
     refetch,
   } = useQuery({
@@ -155,10 +186,51 @@ export default function ListDo() {
   );
 
   useEffect(() => {
+    pendingActionsRef.current = pendingActions;
+  }, [pendingActions]);
+
+  useEffect(() => {
     if (Array.isArray(dataList)) {
-      setItems(dataList);
+      setItems(
+        applyPendingActionsToItems(dataList, pendingActionsRef.current)
+      );
+      lastServerSyncAtRef.current = Date.now();
     }
   }, [dataList]);
+
+  const syncListFromServer = useCallback(
+    async ({ silent = true } = {}) => {
+      if (!navigator.onLine) {
+        if (!silent) toast.error("No hay conexión para actualizar la lista");
+        return false;
+      }
+
+      try {
+        const response = await refetch();
+
+        if (Array.isArray(response.data)) {
+          setItems(
+            applyPendingActionsToItems(
+              response.data,
+              pendingActionsRef.current
+            )
+          );
+          lastServerSyncAtRef.current = Date.now();
+          if (!silent) toast.success("Lista actualizada");
+          return true;
+        }
+
+        if (response.data?.success === false && !silent) {
+          toast.error(response.data.message || "No se ha podido actualizar");
+        }
+      } catch {
+        if (!silent) toast.error("No se ha podido actualizar la lista");
+      }
+
+      return false;
+    },
+    [refetch]
+  );
 
   useEffect(() => {
     saveCachedItems(list_id, items);
@@ -184,20 +256,34 @@ export default function ListDo() {
     const socket = io(getSocketUrl(), {
       transports: ["websocket", "polling"],
       reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 800,
+      reconnectionDelayMax: 5000,
+      timeout: 10000,
     });
+
+    const syncAfterReconnect = () => {
+      socket.emit("list:join", { list_id });
+      syncListFromServer({ silent: true });
+    };
 
     socket.on("connect", () => {
       setSocketConnected(true);
-      socket.emit("list:join", { list_id });
+      syncAfterReconnect();
     });
 
     socket.on("disconnect", () => {
       setSocketConnected(false);
     });
 
+    socket.io.on("reconnect", syncAfterReconnect);
+
     socket.on("list:sync", (payload) => {
       if (payload.list_id === list_id && Array.isArray(payload.items)) {
-        setItems(payload.items);
+        setItems(
+          applyPendingActionsToItems(payload.items, pendingActionsRef.current)
+        );
+        lastServerSyncAtRef.current = Date.now();
       }
     });
 
@@ -227,10 +313,11 @@ export default function ListDo() {
     });
 
     return () => {
+      socket.io.off("reconnect", syncAfterReconnect);
       socket.emit("list:leave", { list_id });
       socket.disconnect();
     };
-  }, [list_id]);
+  }, [list_id, syncListFromServer]);
 
   const flushPendingActions = useCallback(async () => {
     if (!navigator.onLine || pendingActions.length === 0) return;
@@ -266,14 +353,49 @@ export default function ListDo() {
   useEffect(() => {
     if (isOnline) {
       flushPendingActions();
+      syncListFromServer({ silent: true });
     }
-  }, [flushPendingActions, isOnline]);
+  }, [flushPendingActions, isOnline, syncListFromServer]);
 
   useEffect(() => {
     if (socketConnected) {
       flushPendingActions();
+      syncListFromServer({ silent: true });
     }
-  }, [flushPendingActions, socketConnected]);
+  }, [flushPendingActions, socketConnected, syncListFromServer]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        syncListFromServer({ silent: true });
+      }
+    };
+
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [syncListFromServer]);
+
+  useEffect(() => {
+    const refreshDelay = socketConnected
+      ? BACKGROUND_REFRESH_MS
+      : SOCKET_DOWN_REFRESH_MS;
+
+    const intervalId = window.setInterval(() => {
+      if (!navigator.onLine) return;
+
+      const elapsed = Date.now() - lastServerSyncAtRef.current;
+      if (elapsed >= refreshDelay) {
+        syncListFromServer({ silent: true });
+      }
+    }, refreshDelay);
+
+    return () => window.clearInterval(intervalId);
+  }, [socketConnected, syncListFromServer]);
 
   const handleStatusChange = (itemList, status) => {
     const quantity = itemList.quantity || 1;
@@ -450,15 +572,28 @@ export default function ListDo() {
             />
             <h1 className="text-2xl font-bold text-gray-900">Hacer la compra</h1>
           </div>
-          <ButtonGeneral
-            data-tour="shopping-add-product"
-            type="button"
-            className="flex items-center justify-center gap-2"
-            onClick={() => setModalCreateItem(true)}
-          >
-            <MdOutlineAddShoppingCart className="text-xl" />
-            Añadir producto
-          </ButtonGeneral>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <ButtonSecondary
+              type="button"
+              loading={isFetching && items.length > 0}
+              loadingText="Actualizando..."
+              onClick={() => syncListFromServer({ silent: false })}
+            >
+              <span className="flex items-center justify-center gap-2">
+                <MdRefresh className="text-xl" />
+                Actualizar lista
+              </span>
+            </ButtonSecondary>
+            <ButtonGeneral
+              data-tour="shopping-add-product"
+              type="button"
+              className="flex items-center justify-center gap-2"
+              onClick={() => setModalCreateItem(true)}
+            >
+              <MdOutlineAddShoppingCart className="text-xl" />
+              Añadir producto
+            </ButtonGeneral>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <span

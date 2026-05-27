@@ -47,7 +47,32 @@ export const filterParamsItems = async (params) => {
 
 export const searchItemImages = async (params) => {
   try {
-    const response = await api.get("/item/image-search", { params });
+    const queryParams = new URLSearchParams();
+
+    Object.entries(params || {}).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === "") return;
+
+      if (Array.isArray(value)) {
+        value.forEach((item) => {
+          if (item === undefined || item === null || item === "") return;
+          queryParams.append(key, item);
+          queryParams.append(`${key}[]`, item);
+        });
+        return;
+      }
+
+      queryParams.append(key, value);
+    });
+
+    const excludedImageUrls = params?.excludedImageUrls || [];
+    if (excludedImageUrls.length > 0) {
+      queryParams.set("excludedImageUrlsJson", JSON.stringify(excludedImageUrls));
+      queryParams.set("excludedImageUrlsCsv", excludedImageUrls.join(","));
+    }
+
+    const response = await api.get("/item/image-search", {
+      params: queryParams,
+    });
     return response.data;
   } catch (error) {
     return {

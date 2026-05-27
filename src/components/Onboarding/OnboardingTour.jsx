@@ -105,7 +105,7 @@ const buildSteps = ({ onboarding, tutorialHomeId }) => {
       section: "lista",
       target: "hogar-tabs",
       title: "Secciones del hogar",
-      text: "Aquí cambias entre listas, productos y miembros. En móvil también puedes deslizar entre secciones.",
+      text: "Aquí cambias entre listas, productos y miembros.",
     },
     tutorialHomeId && {
       id: "members",
@@ -181,7 +181,7 @@ const buildSteps = ({ onboarding, tutorialHomeId }) => {
     {
       id: "finish",
       title: "Ya tienes lo básico",
-      text: "Puedes volver a ver este tutorial desde tu perfil. Si repites el tour, prepararemos un hogar Tutorial nuevo para practicar de cero.",
+      text: "Puedes volver a ver este tutorial desde tu perfil. Reutilizaremos el mismo hogar Tutorial para que no se dupliquen espacios de prueba.",
     },
   ].filter(Boolean);
 };
@@ -373,7 +373,7 @@ export default function OnboardingTour() {
     if (mutationEnsureTutorialHome.isPending) return;
 
     if (forceReplay && !ensuredTutorialHomeId) {
-      mutationEnsureTutorialHome.mutate({ recreate: true });
+      mutationEnsureTutorialHome.mutate();
       return;
     }
 

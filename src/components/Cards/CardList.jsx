@@ -5,6 +5,26 @@ import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { createListFromNotFound } from "../../api/list";
+import { useState } from "react";
+
+const LISTS_WITH_NOT_FOUND_COPY_KEY = "notapp:lists:created-from-not-found";
+
+const readListsWithNotFoundCopy = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LISTS_WITH_NOT_FOUND_COPY_KEY)) || [];
+  } catch {
+    return [];
+  }
+};
+
+const saveListWithNotFoundCopy = (listId) => {
+  const listIds = new Set(readListsWithNotFoundCopy());
+  listIds.add(listId);
+  localStorage.setItem(
+    LISTS_WITH_NOT_FOUND_COPY_KEY,
+    JSON.stringify(Array.from(listIds))
+  );
+};
 
 const getItemStatus = (itemList) => {
   if (itemList.status) return itemList.status;
@@ -18,6 +38,9 @@ const getPercent = (value, total) => {
 
 export default function CardList({ data, onListCreated }) {
   const navigate = useNavigate();
+  const [hasCreatedNotFoundCopy, setHasCreatedNotFoundCopy] = useState(() =>
+    readListsWithNotFoundCopy().includes(data.id)
+  );
 
   const iso = data.createdAt;
   const d = new Date(iso);
@@ -68,7 +91,8 @@ export default function CardList({ data, onListCreated }) {
   const pendingPercent = getPercent(pendingItems, totalItems);
   const notFoundPercent = getPercent(notFoundItems, totalItems);
   const isComplete = totalItems > 0 && pendingItems === 0;
-  const canCreateFromNotFound = notFoundItems > 0 && pendingItems === 0;
+  const canCreateFromNotFound =
+    notFoundItems > 0 && pendingItems === 0 && !hasCreatedNotFoundCopy;
 
   const mutationCreateFromNotFound = useMutation({
     mutationFn: createListFromNotFound,
@@ -77,6 +101,8 @@ export default function CardList({ data, onListCreated }) {
         toast.error(response.message);
       } else {
         toast.success(response.message || "Lista creada correctamente");
+        saveListWithNotFoundCopy(data.id);
+        setHasCreatedNotFoundCopy(true);
         onListCreated?.();
       }
     },
