@@ -1,22 +1,28 @@
 import { useForm } from "react-hook-form";
-import ButtonGeneral from "../Buttons/ButtonGeneral";
-import InputGeneral from "../Input/InputGeneral";
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { postList } from "../../api/list";
+import { IoMdClose } from "react-icons/io";
 import toast from "react-hot-toast";
+import ButtonGeneral from "../Buttons/ButtonGeneral";
+import ButtonSecondary from "../Buttons/ButtonSecondary";
+import InputGeneral from "../Input/InputGeneral";
+import { postList } from "../../api/list";
+
+const getDefaultListTitle = () => {
+  const date = new Date();
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+
+  return `Compra - ${day}/${month}/${date.getFullYear()}`;
+};
 
 export default function ModalList({ onClickClosed, id_home }) {
-  const [loadingAnimation, setLoadingAnimation] = useState(false);
-  
   const queryClient = useQueryClient();
-
-  const {
-    handleSubmit,
-    register,
-  } = useForm();
-
-
+  const { handleSubmit, register, formState } = useForm({
+    defaultValues: {
+      title: getDefaultListTitle(),
+      include_recurring_items: "false",
+    },
+  });
 
   const mutation = useMutation({
     mutationFn: postList,
@@ -27,70 +33,119 @@ export default function ModalList({ onClickClosed, id_home }) {
       }
 
       toast.success("Lista creada correctamente!");
-      setLoadingAnimation(false);
       onClickClosed();
       queryClient.invalidateQueries();
     },
     onError: () => {
       toast.error("Error al crear la lista!");
     },
-    onSettled: () => {
-      setLoadingAnimation(false);
-    },
   });
 
   const onSubmit = (data) => {
-    if (loadingAnimation) return;
-
-    // console.log({...data, id_home: id_home});
-    setLoadingAnimation(true)
-    mutation.mutate({...data, id_home: id_home})
+    mutation.mutate({
+      ...data,
+      id_home,
+      title: data.title.trim(),
+      include_recurring_items: data.include_recurring_items === "true",
+    });
   };
 
   return (
-    <div className="fixed inset-0 bg-[color:var(--color-primary)]/10 backdrop-blur-sm z-60 flex items-center justify-center px-4">
-      <div className="w-full max-w-xs bg-[color:var(--color-background-object)] rounded-lg shadow-lg p-6 flex flex-col gap-5 items-center relative">
-        <h2 className="text-center">Nombre de la lista</h2>
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-gray-900/40 px-4 backdrop-blur-sm">
+      <div className="relative flex w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between border-b border-gray-100 p-5">
+          <div>
+            <h2 className="text-xl font-bold text-gray-900">Crear lista</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Empieza desde cero o carga tus productos habituales.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClickClosed}
+            className="rounded-full p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+            aria-label="Cerrar"
+          >
+            <IoMdClose size={22} />
+          </button>
+        </div>
+
         <form
           onSubmit={handleSubmit(onSubmit)}
-          className="flex flex-col w-full justify-center items-center gap-5"
+          className="flex w-full flex-col gap-5 p-5"
         >
-          <InputGeneral
-            placeholder="Nombre de la list..."
-            className="col-span-4"
-            type="text"
-            id="title"
-            name="title"
-            {...register("title", { required: true })}
-          />
-          <div className="flex flex-row gap-5">
-            <ButtonGeneral
-              loading={loadingAnimation}
-              type="submit"
-              children={"Crear lista"}
-              className="text-white"
+          <div>
+            <label
+              htmlFor="title"
+              className="mb-2 block text-sm font-semibold text-gray-700"
+            >
+              Nombre de la lista
+            </label>
+            <InputGeneral
+              placeholder="Nombre de la lista"
+              type="text"
+              id="title"
+              {...register("title", { required: true })}
             />
           </div>
-        </form>
 
-        <button
-          onClick={onClickClosed}
-          className="text-sm bg-red-600 text-white px-2 py-2 rounded-3xl w-auto absolute top-[-20px] right-[-20px]"
-        >
-          <svg
-            className="w-8 h-8"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-sm font-semibold text-gray-700">
+              Productos iniciales
+            </legend>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-4 transition hover:border-(--color-primary)/40">
+              <input
+                type="radio"
+                value="false"
+                className="mt-0.5 h-5 w-5 cursor-pointer accent-[color:var(--color-primary)]"
+                {...register("include_recurring_items")}
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-800">
+                  Crear lista vacía
+                </span>
+                <span className="mt-1 block text-xs text-gray-500">
+                  Añadirás los productos manualmente después.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-4 transition hover:border-(--color-primary)/40">
+              <input
+                type="radio"
+                value="true"
+                className="mt-0.5 h-5 w-5 cursor-pointer accent-[color:var(--color-primary)]"
+                {...register("include_recurring_items")}
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-800">
+                  Cargar productos recurrentes
+                </span>
+                <span className="mt-1 block text-xs text-gray-500">
+                  Incluye los productos que hayas marcado como recurrentes.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+
+          <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-5">
+            <ButtonSecondary
+              type="button"
+              className="w-full"
+              onClick={onClickClosed}
+            >
+              Cancelar
+            </ButtonSecondary>
+            <ButtonGeneral
+              loading={formState.isSubmitting || mutation.isPending}
+              type="submit"
+              className="w-full text-white"
+            >
+              Crear lista
+            </ButtonGeneral>
+          </div>
+        </form>
       </div>
     </div>
   );

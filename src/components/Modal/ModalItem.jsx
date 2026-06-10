@@ -79,6 +79,9 @@ const mergeUniqueImageRows = (currentRows, nextRows) => {
   ];
 };
 
+const isRecurringValue = (value) =>
+  value === true || value === "true" || value === 1 || value === "1";
+
 export default function ModalItem({
   onClickClosed,
   data,
@@ -122,9 +125,11 @@ export default function ModalItem({
     setValue("name", data?.name || initialName);
     setValue("price", data?.price);
     setValue("description", data?.description);
+    setValue("is_recurring", isRecurringValue(data?.is_recurring));
     setSupermarket(data?.supermarket || "CUALQUIERA");
   }, [
     data?.description,
+    data?.is_recurring,
     data?.name,
     data?.price,
     data?.supermarket,
@@ -290,6 +295,7 @@ export default function ModalItem({
               name: data.name,
               price: data.price || "",
               description: data.description || "",
+              is_recurring: isRecurringValue(data.is_recurring),
             }
           : dataFrom),
         item_id: data.id,
@@ -609,6 +615,22 @@ export default function ModalItem({
                       onChange={setSupermarket}
                     />
                   </div>
+
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 transition hover:border-(--color-primary)/40 hover:bg-white">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-5 w-5 cursor-pointer accent-[color:var(--color-primary)]"
+                      {...register("is_recurring")}
+                    />
+                    <span>
+                      <span className="block text-sm font-semibold text-gray-800">
+                        Producto recurrente
+                      </span>
+                      <span className="mt-1 block text-xs text-gray-500">
+                        Podrás añadirlo automáticamente al crear una nueva lista.
+                      </span>
+                    </span>
+                  </label>
                 </>
               )}
             </div>
