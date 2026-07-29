@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getHome } from "../../api/home";
+import { getHomeInvitation } from "../../api/home";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import { updateInvitation } from "../../api/member";
 import { useSetAtom } from "jotai";
@@ -16,12 +16,11 @@ export default function CardInvitation({ data }) {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["getHogar", data.home_id],
+    queryKey: ["getHomeInvitation", data.home_id],
     queryFn: () => {
-      return getHome(data.home_id);
+      return getHomeInvitation(data.home_id);
     },
   });
-
   const mutation = useMutation({
     mutationFn: updateInvitation,
     onSuccess: () => {

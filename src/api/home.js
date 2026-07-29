@@ -31,6 +31,15 @@ export const getHome = async (data) => {
   }
 };
 
+export const getHomeInvitation = async (data) => {
+  try {
+    const response = await api.get(`/home/invitation/${data}`);
+    return response.data;
+  } catch (error) {
+    return { success: false, message: error.response.data.message };
+  }
+};
+
 export const updateHome = async (data) => {
   try {
     const response = await api.post(`/home/${data.id}`, data,{
