@@ -11,7 +11,12 @@ import { FaCamera, FaExpand } from "react-icons/fa6";
 import { useMutation } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { updateItem } from "../../api/item";
-import { MdOutlineEdit } from "react-icons/md";
+import {
+  MdAdd,
+  MdDeleteOutline,
+  MdOutlineEdit,
+  MdOutlineRemove,
+} from "react-icons/md";
 
 
 export default function CardItemList({
@@ -35,6 +40,11 @@ export default function CardItemList({
   const checked = status === "FOUND";
   const notFound = status === "NOT_FOUND";
   const partial = purchasedQuantity > 0 && purchasedQuantity < quantity;
+  const missingQuantity = Math.max(quantity - purchasedQuantity, 0);
+  const missingQuantityLabel =
+    missingQuantity === 1
+      ? "Falta 1 unidad"
+      : `Faltan ${missingQuantity} unidades`;
   const product = dataProv?.item;
   const productImageUrl = product?.image
     ? `https://res.cloudinary.com/${
@@ -106,33 +116,40 @@ export default function CardItemList({
   };
 
   if(type === "do"){
+    const categories = dataProv.item.categories || [];
+    const hasExtraInfo =
+      Boolean(dataProv.item.price) ||
+      (dataProv.item.supermarket &&
+        dataProv.item.supermarket !== "CUALQUIERA") ||
+      categories.length > 0;
+    const statusStyle = checked
+      ? "bg-blue-50 text-blue-700"
+      : notFound
+        ? "bg-red-50 text-red-700"
+        : partial
+          ? "bg-amber-50 text-amber-700"
+          : "bg-gray-100 text-gray-700";
+
 return (
     <>
-      {" "}
-      <div
-        className={`grid grid-cols-10 gap-3 mb-5 border-b-1 pb-5 last:border-0 border-[var(--color-primary)] ${
+      <article
+        className={`flex w-full flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2.5 shadow-sm transition hover:border-blue-200 hover:shadow-md sm:p-3 ${
           status !== "PENDING" ? "opacity-60" : ""
-        } ${
-          dataProv.item.image ? "grid-rows-4 " : "grid-rows-4 "
         }`}
       >
-        <div
-          className={`grid grid-cols-8  col-span-8  gap-3 ${
-            "grid-rows-3 row-span-4"
-          }`}
-        >
+        <div className="flex gap-2.5">
           {dataProv.item.image && (
             <button
               type="button"
               onClick={() => setShowImageModal(true)}
-              className="group relative col-span-3 row-span-4 overflow-hidden rounded-2xl"
+              className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-20 sm:w-20"
               title="Ver foto"
               aria-label="Ver foto del producto"
             >
               <img
                 src={productImageUrl}
                 alt={dataProv.item.name}
-                className="h-auto aspect-square object-cover rounded-2xl"
+                className="h-full w-full object-cover"
               />
               <span className="absolute inset-0 hidden items-center justify-center bg-black/30 text-white group-hover:flex">
                 <FaExpand />
@@ -143,98 +160,108 @@ return (
             <button
               type="button"
               onClick={() => setShowImageModal(true)}
-              className="col-span-3 row-span-4 flex aspect-square items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-(--color-primary) hover:text-(--color-primary)"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-(--color-primary) hover:text-(--color-primary) sm:h-20 sm:w-20"
               title="Añadir foto"
               aria-label="Añadir foto del producto"
             >
-              <FaCamera className="text-2xl" />
+              <FaCamera className="text-xl" />
             </button>
           )}
-          <h2
-            className={` text-lg font-semibold leading-tight text-gray-900  ${
-              "col-span-5 row-span-1"
-            } `}
-          >
-            {dataProv.item.name}
-          </h2>
-          <p
-            className={` text-sm leading-snug text-gray-600 row-span-1 ${
-              "col-span-5"
-            } `}
-          >
-            {dataProv.item.description
-              ? dataProv.item.description
-              : "No hay descripción."}
-          </p>
-          <p
-            className={` text-sm font-medium text-gray-700 row-span-1 ${
-              "col-span-5"
-            } `}
-          >
-            {shoppingSummaryLabel}
-          </p>
-          {partial && (
-            <p className="col-span-5 text-xs font-semibold text-amber-600">
-              Nada encontrado: {quantity - purchasedQuantity} de {quantity}
-            </p>
-          )}
-          {pending && (
-            <p className="text-xs text-amber-600 row-span-1 col-span-8">
-              Pendiente de sincronizar
-            </p>
-          )}
-        </div>
-        <div className="col-span-2 row-span-4 my-auto flex w-full flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => setShowPartialModal(true)}
-            className={`flex min-h-20 flex-col items-center justify-center rounded-md px-2 py-3 text-white transition-transform hover:scale-105 ${
-              checked
-                ? "bg-blue-600"
-                : notFound
-                  ? "bg-red-500"
-                  : "bg-[color:var(--color-primary)]"
-            }`}
-          >
-            {checked ? (
-              <BsCartCheckFill className="text-2xl" />
-            ) : notFound ? (
-              <LuSearchX className="text-2xl" />
-            ) : (
-              <BiCartDownload className="text-2xl" />
+
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="break-words text-sm font-bold leading-tight text-gray-950 sm:text-base">
+                  {dataProv.item.name}
+                </h2>
+                <p className="mt-0.5 break-words text-xs leading-snug text-gray-600 sm:text-sm">
+                  {dataProv.item.description || "Sin descripción."}
+                </p>
+              </div>
+              <span
+                className={`w-fit shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold sm:text-xs ${statusStyle}`}
+              >
+                {shoppingSummaryLabel}
+              </span>
+            </div>
+
+            {hasExtraInfo && (
+              <div className="flex min-w-0 flex-wrap gap-1.5">
+                {dataProv.item.price && (
+                  <PillGenerical
+                    category={`${dataProv.item.price?.replace(".", ",")}€`}
+                  />
+                )}
+                {dataProv.item.supermarket &&
+                  dataProv.item.supermarket !== "CUALQUIERA" && (
+                    <PillGenerical
+                      category={
+                        SUPERMARKET_LABELS[dataProv.item.supermarket] ||
+                        dataProv.item.supermarket
+                      }
+                    />
+                  )}
+                {categories.map((category, index) => {
+                  return <PillGenerical key={index} category={category} />;
+                })}
+              </div>
             )}
-            <span className="mt-1 text-center text-[11px] font-bold leading-tight">
-              {statusButtonLabel}
-            </span>
-          </button>
-          <ButtonSecondary
-            type="button"
-            className="h-9 px-2 text-xs"
-            onClick={() => onEdit?.(dataProv.item)}
-          >
-            <span className="flex items-center justify-center gap-1">
-              <MdOutlineEdit /> Editar
-            </span>
-          </ButtonSecondary>
+            {partial && (
+              <p className="text-xs font-semibold text-amber-600">
+                {missingQuantityLabel}
+              </p>
+            )}
+            {pending && (
+              <p className="text-xs font-semibold text-amber-600">
+                Pendiente de sincronizar
+              </p>
+            )}
+          </div>
         </div>
-        <div
-          className={`flex flex-row gap-3 col-span-10 justify-center ${
-            !dataProv.item.categories && "hidden"
-          } `}
-        >
-          {dataProv.item.price && (
-            <PillGenerical category={`${dataProv.item.price?.replace(".", ",")}€`} />
-          )}
-          {dataProv.item.supermarket && dataProv.item.supermarket !== "CUALQUIERA" && (
-            <PillGenerical
-              category={SUPERMARKET_LABELS[dataProv.item.supermarket] || dataProv.item.supermarket}
-            />
-          )}
-          {dataProv.item.categories.map((category, index) => {
-            return <PillGenerical key={index} category={category} />;
-          })}
+
+        <div className="flex flex-col gap-2 border-t border-gray-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-1.5 sm:w-fit">
+            <span className="text-xs font-semibold text-gray-700">
+              Cantidad
+            </span>
+            <span className="min-w-8 rounded-md bg-white px-2 py-0.5 text-center text-sm font-bold text-gray-950 shadow-sm">
+              {quantity}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setShowPartialModal(true)}
+              className={`flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-xs font-bold text-white shadow-sm transition hover:scale-105 sm:min-w-32 sm:text-sm ${
+                checked
+                  ? "bg-blue-600"
+                  : notFound
+                    ? "bg-red-500"
+                    : "bg-[color:var(--color-primary)]"
+              }`}
+            >
+              {checked ? (
+                <BsCartCheckFill className="text-lg" />
+              ) : notFound ? (
+                <LuSearchX className="text-lg" />
+              ) : (
+                <BiCartDownload className="text-lg" />
+              )}
+              <span>{statusButtonLabel}</span>
+            </button>
+            <ButtonSecondary
+              type="button"
+              className="h-9 px-3 text-xs sm:text-sm"
+              onClick={() => onEdit?.(dataProv.item)}
+            >
+              <span className="flex items-center justify-center gap-1">
+                <MdOutlineEdit /> Editar
+              </span>
+            </ButtonSecondary>
+          </div>
         </div>
-      </div>
+      </article>
       {showPartialModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl">
@@ -433,25 +460,21 @@ return (
 
   
 if(type === "add"){
-
-
   return (
-    <>
-      <div className="grid grid-cols-10 gap-3 mb-5 border-b-1 pb-5 last:border-0 border-[var(--color-primary)]">
+    <article className="flex w-full flex-col gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md sm:p-4">
+      <div className="flex gap-3">
         {dataProv.item.image ? (
           <button
             type="button"
             onClick={() => onImageClick?.(dataProv.item)}
-            className="group relative col-span-3 overflow-hidden rounded-2xl sm:col-span-2"
+            className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-28 sm:w-28"
             title="Editar imagen"
             aria-label="Editar imagen del producto"
           >
             <img
-              src={`https://res.cloudinary.com/${
-                import.meta.env.VITE_NAME_CLOUDINARY
-              }/image/upload/f_auto,q_auto,w_500/${dataProv.item.image}`}
+              src={productImageUrl}
               alt={dataProv.item.name}
-              className="h-auto aspect-square object-cover rounded-2xl"
+              className="h-full w-full object-cover"
             />
             <span className="absolute inset-0 hidden items-center justify-center bg-black/30 text-white group-hover:flex">
               <FaExpand />
@@ -461,7 +484,7 @@ if(type === "add"){
           <button
             type="button"
             onClick={() => onImageClick?.(dataProv.item)}
-            className="col-span-3 flex aspect-square items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-(--color-primary) hover:text-(--color-primary) sm:col-span-2"
+            className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-(--color-primary) hover:text-(--color-primary) sm:h-28 sm:w-28"
             title="Añadir imagen"
             aria-label="Añadir imagen del producto"
           >
@@ -469,64 +492,96 @@ if(type === "add"){
           </button>
         )}
 
-        <div className="col-span-7 min-w-0 sm:col-span-8">
-          <h2 className="break-words text-lg font-semibold leading-tight text-gray-900">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <h2 className="break-words text-lg font-bold leading-tight text-gray-950">
             {dataProv.item.name}
           </h2>
           <p className="mt-1 break-words text-sm leading-snug text-gray-600">
             {dataProv.item.description || "Sin descripción."}
           </p>
-        </div>
-        <div className="col-span-10 flex min-w-0 flex-wrap gap-2">
-          {dataProv.item.categories?.map((category, index) => {
-            return <PillGenerical key={index} category={category} />;
-          })}
-           {dataProv.item.price && (
-            <PillGenerical category={`${dataProv.item.price?.replace(".", ",")}€`} />
+
+          {(dataProv.item.categories?.length > 0 ||
+            dataProv.item.price ||
+            (dataProv.item.supermarket &&
+              dataProv.item.supermarket !== "CUALQUIERA")) && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {dataProv.item.price && (
+                <PillGenerical
+                  category={`${dataProv.item.price?.replace(".", ",")}€`}
+                />
+              )}
+              {dataProv.item.supermarket &&
+                dataProv.item.supermarket !== "CUALQUIERA" && (
+                  <PillGenerical
+                    category={
+                      SUPERMARKET_LABELS[dataProv.item.supermarket] ||
+                      dataProv.item.supermarket
+                    }
+                  />
+                )}
+              {dataProv.item.categories?.map((category, index) => {
+                return <PillGenerical key={index} category={category} />;
+              })}
+            </div>
           )}
-          {dataProv.item.supermarket && dataProv.item.supermarket !== "CUALQUIERA" && (
-            <PillGenerical
-              category={SUPERMARKET_LABELS[dataProv.item.supermarket] || dataProv.item.supermarket}
-            />
-          )}
         </div>
-        <div className="col-span-10 row-span-1 flex justify-between items-center gap-3">
-          <div className="flex gap-2">
-            <ButtonGeneral
-              children="Borrar"
-              className="bg-red-600 px-3 hover:bg-red-600"
-              loading={loading}
-              onClick={() => onDelete?.(dataProv)}
-            />
-            <ButtonSecondary
+      </div>
+
+      <div className="flex flex-col gap-3 border-t border-gray-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-2 sm:w-fit">
+          <span className="text-sm font-semibold text-gray-700">Cantidad</span>
+          <div className="flex items-center gap-2">
+            <button
               type="button"
-              className="px-3"
-              onClick={() => onEdit?.(dataProv.item)}
-            >
-              <span className="flex items-center gap-1">
-                <MdOutlineEdit /> Editar
-              </span>
-            </ButtonSecondary>
-          </div>
-          <div className="flex flex-row gap-3 justify-center items-center">
-            <ButtonGeneral
-              children="-"
-              className={quantity <= 1 ? "opacity-50" : ""}
-              loading={loading}
+              disabled={loading || quantity <= 1}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 shadow-sm hover:bg-gray-100 disabled:pointer-events-none disabled:opacity-40"
+              aria-label="Restar unidad"
+              title="Restar unidad"
               onClick={() => {
                 if (quantity > 1) onQuantityChange?.(dataProv, quantity - 1);
               }}
-            />
-            <p className="min-w-8 text-center font-semibold">{quantity}</p>
-            <ButtonGeneral
-              children="+"
-              loading={loading}
+            >
+              <MdOutlineRemove className="text-xl" />
+            </button>
+            <p className="min-w-10 text-center text-lg font-bold leading-none text-gray-950">
+              {quantity}
+            </p>
+            <button
+              type="button"
+              disabled={loading}
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-[color:var(--color-primary)] text-white shadow-sm hover:bg-blue-600 disabled:pointer-events-none disabled:opacity-50"
+              aria-label="Sumar unidad"
+              title="Sumar unidad"
               onClick={() => onQuantityChange?.(dataProv, quantity + 1)}
-            />
+            >
+              <MdAdd className="text-xl" />
+            </button>
           </div>
         </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <ButtonSecondary
+            type="button"
+            className="w-full px-3 sm:w-auto"
+            disabled={loading}
+            onClick={() => onEdit?.(dataProv.item)}
+          >
+            <span className="flex items-center justify-center gap-1">
+              <MdOutlineEdit /> Editar
+            </span>
+          </ButtonSecondary>
+          <ButtonGeneral
+            className="w-full bg-red-600 px-3 hover:bg-red-600 sm:w-auto"
+            loading={loading}
+            onClick={() => onDelete?.(dataProv)}
+          >
+            <span className="flex items-center justify-center gap-1">
+              <MdDeleteOutline className="text-lg" /> Borrar
+            </span>
+          </ButtonGeneral>
+        </div>
       </div>
-    </>
+    </article>
   );
 }
 }

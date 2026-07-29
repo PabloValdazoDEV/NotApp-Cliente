@@ -96,3 +96,16 @@ export const importItemsFromHome = async (data) => {
     };
   }
 };
+
+export const importStarterItems = async (data) => {
+  try {
+    const response = await api.post("/item/import-starter-products", data);
+    return response.data;
+  } catch (error) {
+    return {
+      success: false,
+      message:
+        error.response?.data?.message || "Error al importar productos básicos",
+    };
+  }
+};

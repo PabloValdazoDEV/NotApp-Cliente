@@ -268,7 +268,7 @@ export default function ListAdd() {
         <p className="text-center">Esta lista todavía no tiene productos.</p>
       )}
 
-      <div className="grid w-full gap-5 md:grid-cols-2">
+      <div className="flex w-full flex-col gap-3">
         {isLoadingParamsMutate && currentItems.length === 0 && (
           <div className="md:col-span-2">
             <ListSkeleton rows={4} />

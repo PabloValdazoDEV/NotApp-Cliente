@@ -258,6 +258,22 @@ export default function Hogar() {
     },
   });
 
+  useEffect(() => {
+    if (!active.listas) return;
+
+    const refreshLists = () => {
+      mutateFilterParamsList(elementParams);
+    };
+    const intervalId = window.setInterval(refreshLists, 6000);
+
+    window.addEventListener("focus", refreshLists);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshLists);
+    };
+  }, [active.listas, elementParams, mutateFilterParamsList]);
+
   // OnSubmits
 
   const onSubmiFindItems = (data) => {
@@ -513,7 +529,7 @@ export default function Hogar() {
               }`}
               {...register("nameFindItemMobile")}
             />
-            <div className="grid md:grid-cols-2 md:gap-10">
+            <div className="flex w-full flex-col gap-3">
               {isLoadingParamsMutateItem && itemRows.length === 0 && (
                 <div className="md:col-span-2">
                   <ListSkeleton rows={4} />

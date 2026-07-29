@@ -12,11 +12,17 @@ import { IoMdClose } from "react-icons/io";
 import { FaCloudArrowUp } from "react-icons/fa6";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 import ImageSourceInputs from "../Input/ImageSourceInputs";
+import StarterProductsPicker from "../Input/StarterProductsPicker";
+import { STARTER_PRODUCTS } from "../../constants/starterProducts";
 
 export default function ModalCreateHogar({ clickClose }) {
   const userData = useAtomValue(user);
   const queryClient = useQueryClient();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
+  const [useStarterProducts, setUseStarterProducts] = useState(false);
+  const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
+    STARTER_PRODUCTS.map((product) => product.id)
+  );
 
   const {
     handleSubmit,
@@ -51,6 +57,13 @@ export default function ModalCreateHogar({ clickClose }) {
       name: data.name,
       file: data.file[0],
     };
+    if (useStarterProducts) {
+      formData.initial_items = JSON.stringify(
+        STARTER_PRODUCTS.filter((product) =>
+          selectedStarterProductIds.includes(product.id)
+        )
+      );
+    }
     setLoadingAnimation(true);
 
     mutation.mutate(formData);
@@ -145,6 +158,12 @@ export default function ModalCreateHogar({ clickClose }) {
               />
 
             </div>
+            <StarterProductsPicker
+              enabled={useStarterProducts}
+              onEnabledChange={setUseStarterProducts}
+              selectedIds={selectedStarterProductIds}
+              onSelectedIdsChange={setSelectedStarterProductIds}
+            />
           </div>
         </div>
         {/* <!-- Footer Actions --> */}

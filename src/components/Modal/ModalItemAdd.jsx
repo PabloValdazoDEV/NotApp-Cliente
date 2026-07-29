@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import InputForm from "../Input/InputFind";
+import InputGeneral from "../Input/InputGeneral";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import PillGenerical from "../Pill/PillGenerical";
 import Pagination from "../Pagination/Pagination";
@@ -12,6 +11,13 @@ import { IoMdClose } from "react-icons/io";
 import ModalItem from "./ModalItem";
 import { getPaginatedRows } from "../../utils/pagination";
 import { ListSkeleton } from "../Skeleton/Skeleton";
+import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
+import {
+  MdAdd,
+  MdOutlineAddShoppingCart,
+  MdOutlineImage,
+  MdOutlineRemove,
+} from "react-icons/md";
 
 export default function ModalItemAdd({
   onClickClosed,
@@ -27,13 +33,13 @@ export default function ModalItemAdd({
     supermarket: "",
     element: "productos",
   });
+  const [searchValue, setSearchValue] = useState("");
   const [quantities, setQuantities] = useState({});
   const [modalCreateProduct, setModalCreateProduct] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState([]);
 
-  const { handleSubmit, register, reset } = useForm();
-
   const onSubmitClearParams = () => {
+    setSearchValue("");
     setItemParams({
       page: 1,
       name: "",
@@ -41,15 +47,6 @@ export default function ModalItemAdd({
       supermarket: "",
       element: "productos",
     });
-    reset();
-  };
-
-  const onSubmiFindItems = (data) => {
-    setItemParams((prev) => ({
-      ...prev,
-      page: 1,
-      name: data.nameFindItem || "",
-    }));
   };
 
   const {
@@ -83,6 +80,24 @@ export default function ModalItemAdd({
     if (error) toast.error("Error al cargar productos");
   }, [error]);
 
+  useEffect(() => {
+    const searchTimer = setTimeout(() => {
+      const nextName = searchValue.trim();
+
+      setItemParams((prev) => {
+        if (prev.name === nextName && prev.page === 1) return prev;
+
+        return {
+          ...prev,
+          page: 1,
+          name: nextName,
+        };
+      });
+    }, 250);
+
+    return () => clearTimeout(searchTimer);
+  }, [searchValue]);
+
   const itemRows = getPaginatedRows(items);
   const hiddenItemIds = new Set([...existingItemIds, ...addedItemIds]);
 
@@ -105,8 +120,8 @@ export default function ModalItemAdd({
   return (
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm transition-opacity p-4">
-        <div className="relative w-full max-w-[720px] flex flex-col bg-white rounded-2xl shadow-2xl max-h-[90vh]">
-          <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 shrink-0">
+        <div className="relative w-full max-w-[640px] flex flex-col bg-white rounded-2xl shadow-2xl max-h-[90vh]">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
             <h1 className="text-xl font-semibold tracking-tight text-gray-900">
               Añadir producto
             </h1>
@@ -119,16 +134,27 @@ export default function ModalItemAdd({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 py-6 custom-scrollbar">
-            <InputForm
-              submitPrimary={handleSubmit(onSubmiFindItems)}
-              submitSecondary={onSubmitClearParams}
-              placeholder="Nombre del Pro..."
-              id="nameFindItem"
-              {...register("nameFindItem")}
-            />
+          <div className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar sm:px-5">
+            <div className="flex w-full flex-row items-center gap-2">
+              <InputGeneral
+                placeholder="Nombre del Pro..."
+                id="nameFindItem"
+                name="nameFindItem"
+                value={searchValue}
+                onChange={(event) => setSearchValue(event.target.value)}
+              />
+              <button
+                type="button"
+                onClick={onSubmitClearParams}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+              >
+                Borrar
+              </button>
+            </div>
 
-            <div className="mt-6 flex flex-col gap-4">
+            <div className="mt-4 flex flex-col gap-3">
               {isLoading && <ListSkeleton rows={3} />}
               {items?.success === false && (
                 <p className="text-center">
@@ -145,71 +171,113 @@ export default function ModalItemAdd({
               )}
               {availableItems.map((item) => {
                 const quantity = quantities[item.id] || 1;
+                const itemImageUrl = item.image
+                  ? `https://res.cloudinary.com/${
+                      import.meta.env.VITE_NAME_CLOUDINARY
+                    }/image/upload/f_auto,q_auto,w_500/${item.image}`
+                  : "";
+                const hasExtraInfo =
+                  Boolean(item.price) ||
+                  (item.supermarket && item.supermarket !== "CUALQUIERA") ||
+                  item.categories?.length > 0;
 
                 return (
-                  <div
+                  <article
                     key={item.id}
-                    className="grid grid-cols-10 gap-3 border-b last:border-0 border-gray-100 pb-4"
+                    className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2.5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
                   >
-                    {item.image && (
-                      <img
-                        src={`https://res.cloudinary.com/${
-                          import.meta.env.VITE_NAME_CLOUDINARY
-                        }/image/upload/f_auto,q_auto,w_500/${item.image}`}
-                        alt={item.name}
-                        className="col-span-3 md:col-span-2 aspect-square object-cover rounded-xl"
-                      />
-                    )}
-                    <div
-                      className={`${
-                        item.image
-                          ? "col-span-7 md:col-span-5"
-                          : "col-span-10 md:col-span-7"
-                      } flex flex-col gap-2`}
-                    >
-                      <h2 className="font-semibold text-gray-900">
-                        {item.name}
-                      </h2>
-                      <p className="text-sm text-gray-600">
-                        {item.description || "Sin descripción."}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {item.price && (
-                          <PillGenerical
-                            category={`${item.price?.replace(".", ",")}€`}
-                          />
+                    <div className="flex gap-2.5">
+                      {itemImageUrl ? (
+                        <img
+                          src={itemImageUrl}
+                          alt={item.name}
+                          className="h-16 w-16 shrink-0 rounded-lg object-cover sm:h-20 sm:w-20"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 sm:h-20 sm:w-20">
+                          <MdOutlineImage className="text-xl" />
+                        </div>
+                      )}
+
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <h2 className="break-words text-base font-bold leading-tight text-gray-950">
+                          {item.name}
+                        </h2>
+                        <p className="break-words text-xs leading-snug text-gray-600">
+                          {item.description || "Sin descripción."}
+                        </p>
+                        {hasExtraInfo && (
+                          <div className="flex min-w-0 flex-wrap gap-1.5">
+                            {item.price && (
+                              <PillGenerical
+                                category={`${item.price?.replace(".", ",")}€`}
+                              />
+                            )}
+                            {item.supermarket &&
+                              item.supermarket !== "CUALQUIERA" && (
+                                <PillGenerical
+                                  category={
+                                    SUPERMARKET_LABELS[item.supermarket] ||
+                                    item.supermarket
+                                  }
+                                />
+                              )}
+                            {item.categories?.map((category, index) => {
+                              return (
+                                <PillGenerical key={index} category={category} />
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     </div>
-                    <div className="col-span-10 md:col-span-3 flex items-center justify-end gap-3">
-                      <div className="flex items-center gap-2">
-                        <ButtonGeneral
-                          children="-"
-                          className={quantity <= 1 ? "opacity-50" : ""}
-                          onClick={() => {
-                            if (quantity > 1) {
+
+                    <div className="flex flex-col gap-2 border-t border-gray-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-1.5 sm:w-fit">
+                        <span className="text-xs font-semibold text-gray-700">
+                          Cantidad
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={quantity <= 1 || mutationAddItem.isPending}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 shadow-sm hover:bg-gray-100 disabled:pointer-events-none disabled:opacity-40"
+                            aria-label="Restar unidad"
+                            title="Restar unidad"
+                            onClick={() => {
+                              if (quantity > 1) {
+                                setQuantities((prev) => ({
+                                  ...prev,
+                                  [item.id]: quantity - 1,
+                                }));
+                              }
+                            }}
+                          >
+                            <MdOutlineRemove className="text-lg" />
+                          </button>
+                          <p className="min-w-8 text-center text-base font-bold leading-none text-gray-950">
+                            {quantity}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={mutationAddItem.isPending}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[color:var(--color-primary)] text-white shadow-sm hover:bg-blue-600 disabled:pointer-events-none disabled:opacity-50"
+                            aria-label="Sumar unidad"
+                            title="Sumar unidad"
+                            onClick={() => {
                               setQuantities((prev) => ({
                                 ...prev,
-                                [item.id]: quantity - 1,
+                                [item.id]: quantity + 1,
                               }));
-                            }
-                          }}
-                        />
-                        <p className="min-w-8 text-center font-semibold">
-                          {quantity}
-                        </p>
-                        <ButtonGeneral
-                          children="+"
-                          onClick={() => {
-                            setQuantities((prev) => ({
-                              ...prev,
-                              [item.id]: quantity + 1,
-                            }));
-                          }}
-                        />
+                            }}
+                          >
+                            <MdAdd className="text-lg" />
+                          </button>
+                        </div>
                       </div>
+
                       <ButtonGeneral
-                        children="Añadir"
+                        className="flex w-full items-center justify-center gap-2 px-3 sm:w-auto"
                         loading={mutationAddItem.isPending}
                         onClick={() => {
                           mutationAddItem.mutate({
@@ -218,9 +286,12 @@ export default function ModalItemAdd({
                             quantity,
                           });
                         }}
-                      />
+                      >
+                        <MdOutlineAddShoppingCart className="text-lg" />
+                        <span>Añadir</span>
+                      </ButtonGeneral>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
               <Pagination
@@ -231,7 +302,7 @@ export default function ModalItemAdd({
             </div>
           </div>
           {canCreateSearchedProduct && (
-            <div className="sticky bottom-0 border-t border-gray-100 bg-white px-6 py-4">
+            <div className="sticky bottom-0 border-t border-gray-100 bg-white px-5 py-3">
               <ButtonGeneral
                 className="w-full"
                 onClick={() => setModalCreateProduct(true)}

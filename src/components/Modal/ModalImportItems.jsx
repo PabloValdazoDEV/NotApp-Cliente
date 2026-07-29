@@ -4,8 +4,10 @@ import { useAtomValue } from "jotai";
 import toast from "react-hot-toast";
 import { IoMdClose } from "react-icons/io";
 import { getAllHomesUser, getHome } from "../../api/home";
-import { importItemsFromHome } from "../../api/item";
+import { importItemsFromHome, importStarterItems } from "../../api/item";
 import { user } from "../../store/userAtom";
+import { STARTER_PRODUCTS } from "../../constants/starterProducts";
+import { CATEGORY_LABELS } from "../../constants/categories";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 
@@ -16,8 +18,12 @@ export default function ModalImportItems({
   onImported,
 }) {
   const userContext = useAtomValue(user);
+  const [importMode, setImportMode] = useState("starter");
   const [sourceHomeId, setSourceHomeId] = useState("");
   const [selectedItemIds, setSelectedItemIds] = useState([]);
+  const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
+    STARTER_PRODUCTS.map((product) => product.id)
+  );
 
   const { data: homesData, isLoading: isLoadingHomes } = useQuery({
     queryKey: ["getAllHomesUser", userContext?.id],
@@ -68,6 +74,23 @@ export default function ModalImportItems({
     },
   });
 
+  const mutationImportStarterItems = useMutation({
+    mutationFn: importStarterItems,
+    onSuccess: (data) => {
+      if (data.success === false) {
+        toast.error(data.message);
+        return;
+      }
+
+      toast.success(data.message || "Productos básicos importados");
+      onImported?.();
+      onClickClosed();
+    },
+    onError: () => {
+      toast.error("Error al importar productos básicos");
+    },
+  });
+
   const toggleItem = (itemId) => {
     setSelectedItemIds((prev) =>
       prev.includes(itemId)
@@ -85,7 +108,40 @@ export default function ModalImportItems({
     setSelectedItemIds(sourceItems.map((item) => item.id));
   };
 
+  const toggleStarterProduct = (productId) => {
+    setSelectedStarterProductIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((selectedProductId) => selectedProductId !== productId)
+        : [...prev, productId]
+    );
+  };
+
+  const selectAllStarterProducts = () => {
+    setSelectedStarterProductIds(STARTER_PRODUCTS.map((product) => product.id));
+  };
+
+  const selectNoStarterProducts = () => {
+    setSelectedStarterProductIds([]);
+  };
+
   const handleImport = () => {
+    if (importMode === "starter") {
+      const selectedProducts = STARTER_PRODUCTS.filter((product) =>
+        selectedStarterProductIds.includes(product.id)
+      );
+
+      if (selectedProducts.length === 0) {
+        toast.error("Selecciona al menos un producto");
+        return;
+      }
+
+      mutationImportStarterItems.mutate({
+        target_home_id: currentHomeId,
+        items: selectedProducts,
+      });
+      return;
+    }
+
     if (!sourceHomeId) {
       toast.error("Selecciona un hogar de origen");
       return;
@@ -126,90 +182,172 @@ export default function ModalImportItems({
         </div>
 
         <div className="flex flex-col gap-5 overflow-y-auto p-5">
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-semibold text-gray-700">
-              Hogar de origen
-            </label>
-            <select
-              value={sourceHomeId}
-              onChange={(event) => setSourceHomeId(event.target.value)}
-              className="h-12 w-full rounded-lg border border-gray-200 bg-white px-4 text-base text-gray-900 outline-none transition-colors focus:border-(--color-primary) focus:ring-1 focus:ring-(--color-primary)"
-              disabled={isLoadingHomes || sourceHomes.length === 0}
+          <div className="flex flex-col gap-2 rounded-lg border border-gray-200 p-1 sm:grid sm:grid-cols-2 sm:gap-0">
+            <button
+              type="button"
+              onClick={() => setImportMode("starter")}
+              className={`min-h-10 rounded-md px-3 py-2 text-sm font-semibold leading-tight ${
+                importMode === "starter"
+                  ? "bg-[color:var(--color-primary)] text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
+              }`}
             >
-              {sourceHomes.length === 0 && (
-                <option value="">No hay otros hogares disponibles</option>
-              )}
-              {sourceHomes.map((home) => (
-                <option key={home.id} value={home.id}>
-                  {home.name}
-                </option>
-              ))}
-            </select>
+              Básicos recomendados
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode("home")}
+              className={`min-h-10 rounded-md px-3 py-2 text-sm font-semibold leading-tight ${
+                importMode === "home"
+                  ? "bg-[color:var(--color-primary)] text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              Otro hogar
+            </button>
           </div>
 
-          {isLoadingSourceHome && (
-            <p className="text-center text-sm text-gray-500">
-              Cargando productos...
-            </p>
-          )}
-
-          {!isLoadingSourceHome && sourceHomeId && sourceItems.length === 0 && (
-            <p className="text-center text-sm text-gray-500">
-              Este hogar no tiene productos para importar.
-            </p>
-          )}
-
-          {sourceItems.length > 0 && (
+          {importMode === "starter" && (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-semibold text-gray-700">
-                  {selectedItemIds.length} de {sourceItems.length} productos
+                  {selectedStarterProductIds.length} de {STARTER_PRODUCTS.length} productos
                   seleccionados
                 </p>
-                <ButtonSecondary
-                  type="button"
-                  onClick={toggleAllItems}
-                  className="h-9 px-3"
-                >
-                  {selectedItemIds.length === sourceItems.length
-                    ? "Quitar todos"
-                    : "Seleccionar todos"}
-                </ButtonSecondary>
+                <div className="flex gap-2">
+                  <ButtonSecondary
+                    type="button"
+                    onClick={selectAllStarterProducts}
+                    disabled={selectedStarterProductIds.length === STARTER_PRODUCTS.length}
+                    className="h-9 px-3 text-xs"
+                  >
+                    Seleccionar todos
+                  </ButtonSecondary>
+                  <ButtonSecondary
+                    type="button"
+                    onClick={selectNoStarterProducts}
+                    disabled={selectedStarterProductIds.length === 0}
+                    className="h-9 px-3 text-xs"
+                  >
+                    No importar ninguno
+                  </ButtonSecondary>
+                </div>
               </div>
 
-              <div className="grid max-h-[360px] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-                {sourceItems.map((item) => (
+              <div className="grid max-h-[360px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {STARTER_PRODUCTS.map((product) => (
                   <label
-                    key={item.id}
-                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition hover:border-(--color-primary) hover:bg-gray-50"
+                    key={product.id}
+                    className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 p-2.5 transition hover:border-(--color-primary) hover:bg-gray-50"
                   >
                     <input
                       type="checkbox"
-                      checked={selectedItemIds.includes(item.id)}
-                      onChange={() => toggleItem(item.id)}
+                      checked={selectedStarterProductIds.includes(product.id)}
+                      onChange={() => toggleStarterProduct(product.id)}
                       className="mt-1 h-4 w-4 accent-(--color-primary)"
                     />
-                    {item.image && (
-                      <img
-                        src={`https://res.cloudinary.com/${
-                          import.meta.env.VITE_NAME_CLOUDINARY
-                        }/image/upload/f_auto,q_auto,w_200/${item.image}`}
-                        alt={item.name}
-                        className="h-12 w-12 rounded-lg object-cover"
-                      />
-                    )}
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-gray-900">
-                        {item.name}
+                        {product.name}
                       </span>
                       <span className="block text-xs text-gray-500">
-                        {item.description || "Sin descripción"}
+                        {CATEGORY_LABELS[product.categories[0]] || "Otros"}
                       </span>
                     </span>
                   </label>
                 ))}
               </div>
             </div>
+          )}
+
+          {importMode === "home" && (
+            <>
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-semibold text-gray-700">
+                  Hogar de origen
+                </label>
+                <select
+                  value={sourceHomeId}
+                  onChange={(event) => setSourceHomeId(event.target.value)}
+                  className="h-12 w-full rounded-lg border border-gray-200 bg-white px-4 text-base text-gray-900 outline-none transition-colors focus:border-(--color-primary) focus:ring-1 focus:ring-(--color-primary)"
+                  disabled={isLoadingHomes || sourceHomes.length === 0}
+                >
+                  {sourceHomes.length === 0 && (
+                    <option value="">No hay otros hogares disponibles</option>
+                  )}
+                  {sourceHomes.map((home) => (
+                    <option key={home.id} value={home.id}>
+                      {home.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isLoadingSourceHome && (
+                <p className="text-center text-sm text-gray-500">
+                  Cargando productos...
+                </p>
+              )}
+
+              {!isLoadingSourceHome && sourceHomeId && sourceItems.length === 0 && (
+                <p className="text-center text-sm text-gray-500">
+                  Este hogar no tiene productos para importar.
+                </p>
+              )}
+
+              {sourceItems.length > 0 && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-semibold text-gray-700">
+                      {selectedItemIds.length} de {sourceItems.length} productos
+                      seleccionados
+                    </p>
+                    <ButtonSecondary
+                      type="button"
+                      onClick={toggleAllItems}
+                      className="h-9 px-3"
+                    >
+                      {selectedItemIds.length === sourceItems.length
+                        ? "No importar ninguno"
+                        : "Seleccionar todos"}
+                    </ButtonSecondary>
+                  </div>
+
+                  <div className="grid max-h-[360px] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+                    {sourceItems.map((item) => (
+                      <label
+                        key={item.id}
+                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition hover:border-(--color-primary) hover:bg-gray-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedItemIds.includes(item.id)}
+                          onChange={() => toggleItem(item.id)}
+                          className="mt-1 h-4 w-4 accent-(--color-primary)"
+                        />
+                        {item.image && (
+                          <img
+                            src={`https://res.cloudinary.com/${
+                              import.meta.env.VITE_NAME_CLOUDINARY
+                            }/image/upload/f_auto,q_auto,w_200/${item.image}`}
+                            alt={item.name}
+                            className="h-12 w-12 rounded-lg object-cover"
+                          />
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-gray-900">
+                            {item.name}
+                          </span>
+                          <span className="block text-xs text-gray-500">
+                            {item.description || "Sin descripción"}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -219,7 +357,10 @@ export default function ModalImportItems({
           </ButtonSecondary>
           <ButtonGeneral
             type="button"
-            loading={mutationImportItems.isPending}
+            loading={
+              mutationImportItems.isPending ||
+              mutationImportStarterItems.isPending
+            }
             onClick={handleImport}
           >
             Importar

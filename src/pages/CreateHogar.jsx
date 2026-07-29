@@ -10,11 +10,17 @@ import { useNavigate } from "react-router";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import ImageSourceInputs from "../components/Input/ImageSourceInputs";
+import StarterProductsPicker from "../components/Input/StarterProductsPicker";
+import { STARTER_PRODUCTS } from "../constants/starterProducts";
 
 export default function CreateHogar() {
   const userData = useAtomValue(user);
   const navegate = useNavigate();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
+  const [useStarterProducts, setUseStarterProducts] = useState(false);
+  const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
+    STARTER_PRODUCTS.map((product) => product.id)
+  );
 
   const {
     handleSubmit,
@@ -48,6 +54,13 @@ export default function CreateHogar() {
       name: data.name,
       file: data.file[0],
     };
+    if (useStarterProducts) {
+      formData.initial_items = JSON.stringify(
+        STARTER_PRODUCTS.filter((product) =>
+          selectedStarterProductIds.includes(product.id)
+        )
+      );
+    }
     setLoadingAnimation(true);
 
     mutation.mutate(formData);
@@ -89,6 +102,14 @@ export default function CreateHogar() {
           name="name"
           {...register("name", { required: true })}
         />
+        <div className="w-full max-w-2xl">
+          <StarterProductsPicker
+            enabled={useStarterProducts}
+            onEnabledChange={setUseStarterProducts}
+            selectedIds={selectedStarterProductIds}
+            onSelectedIdsChange={setSelectedStarterProductIds}
+          />
+        </div>
         <ButtonGeneral
           loading={loadingAnimation}
           type="submit"

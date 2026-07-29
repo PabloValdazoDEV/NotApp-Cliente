@@ -7,25 +7,6 @@ import toast from "react-hot-toast";
 import { createListFromNotFound } from "../../api/list";
 import { useState } from "react";
 
-const LISTS_WITH_NOT_FOUND_COPY_KEY = "notapp:lists:created-from-not-found";
-
-const readListsWithNotFoundCopy = () => {
-  try {
-    return JSON.parse(localStorage.getItem(LISTS_WITH_NOT_FOUND_COPY_KEY)) || [];
-  } catch {
-    return [];
-  }
-};
-
-const saveListWithNotFoundCopy = (listId) => {
-  const listIds = new Set(readListsWithNotFoundCopy());
-  listIds.add(listId);
-  localStorage.setItem(
-    LISTS_WITH_NOT_FOUND_COPY_KEY,
-    JSON.stringify(Array.from(listIds))
-  );
-};
-
 const getItemStatus = (itemList) => {
   if (itemList.status) return itemList.status;
   return itemList.check_take ? "FOUND" : "PENDING";
@@ -38,8 +19,8 @@ const getPercent = (value, total) => {
 
 export default function CardList({ data, onListCreated }) {
   const navigate = useNavigate();
-  const [hasCreatedNotFoundCopy, setHasCreatedNotFoundCopy] = useState(() =>
-    readListsWithNotFoundCopy().includes(data.id)
+  const [createdNotFoundCopyListId, setCreatedNotFoundCopyListId] = useState(
+    data.not_found_copy_list_id || null
   );
 
   const iso = data.createdAt;
@@ -91,8 +72,10 @@ export default function CardList({ data, onListCreated }) {
   const pendingPercent = getPercent(pendingItems, totalItems);
   const notFoundPercent = getPercent(notFoundItems, totalItems);
   const isComplete = totalItems > 0 && pendingItems === 0;
+  const hasNotFoundCopy =
+    data.has_not_found_copy || Boolean(data.not_found_copy_list_id) || Boolean(createdNotFoundCopyListId);
   const canCreateFromNotFound =
-    notFoundItems > 0 && pendingItems === 0 && !hasCreatedNotFoundCopy;
+    notFoundItems > 0 && pendingItems === 0 && !hasNotFoundCopy;
 
   const mutationCreateFromNotFound = useMutation({
     mutationFn: createListFromNotFound,
@@ -101,8 +84,7 @@ export default function CardList({ data, onListCreated }) {
         toast.error(response.message);
       } else {
         toast.success(response.message || "Lista creada correctamente");
-        saveListWithNotFoundCopy(data.id);
-        setHasCreatedNotFoundCopy(true);
+        setCreatedNotFoundCopyListId(response.list?.id || data.id);
         onListCreated?.();
       }
     },
