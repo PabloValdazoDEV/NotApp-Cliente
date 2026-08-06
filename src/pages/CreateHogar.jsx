@@ -18,6 +18,7 @@ export default function CreateHogar() {
   const navegate = useNavigate();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [useStarterProducts, setUseStarterProducts] = useState(false);
+  const [importStarterImages, setImportStarterImages] = useState(false);
   const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
     STARTER_PRODUCTS.map((product) => product.id)
   );
@@ -60,6 +61,7 @@ export default function CreateHogar() {
           selectedStarterProductIds.includes(product.id)
         )
       );
+      formData.include_initial_item_images = importStarterImages;
     }
     setLoadingAnimation(true);
 
@@ -108,6 +110,8 @@ export default function CreateHogar() {
             onEnabledChange={setUseStarterProducts}
             selectedIds={selectedStarterProductIds}
             onSelectedIdsChange={setSelectedStarterProductIds}
+            includeImages={importStarterImages}
+            onIncludeImagesChange={setImportStarterImages}
           />
         </div>
         <ButtonGeneral

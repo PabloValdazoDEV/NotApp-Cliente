@@ -7,6 +7,8 @@ export default function StarterProductsPicker({
   onEnabledChange,
   selectedIds,
   onSelectedIdsChange,
+  includeImages = false,
+  onIncludeImagesChange,
 }) {
   const allSelected = selectedIds.length === STARTER_PRODUCTS.length;
 
@@ -86,6 +88,29 @@ export default function StarterProductsPicker({
               </ButtonSecondary>
             </div>
           </div>
+
+          {onIncludeImagesChange && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 transition hover:border-(--color-primary)">
+              <input
+                type="checkbox"
+                checked={includeImages}
+                onChange={(event) =>
+                  onIncludeImagesChange(event.target.checked)
+                }
+                className="mt-1 h-4 w-4 accent-(--color-primary)"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-gray-900">
+                  Importar con fotos
+                </span>
+                {includeImages && (
+                  <span className="mt-1 block text-xs leading-snug text-amber-700">
+                    Buscar y subir fotos puede tardar un poco y necesita buena conexión.
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
 
           <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
             {STARTER_PRODUCTS.map((product) => (

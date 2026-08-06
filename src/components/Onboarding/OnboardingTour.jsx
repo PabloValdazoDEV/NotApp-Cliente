@@ -15,7 +15,7 @@ import {
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 
-const ONBOARDING_VERSION = 1;
+const ONBOARDING_VERSION = 2;
 const ONBOARDING_REPLAY_KEY = "notapp:onboarding:replay";
 const CARD_WIDTH = 360;
 const CARD_ESTIMATED_HEIGHT = 300;
@@ -62,7 +62,7 @@ const getInstallInstructions = () => {
   };
 };
 
-const buildSteps = ({ onboarding, tutorialHomeId }) => {
+const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
   const installDone =
     onboarding?.installPromptCompletedAt || onboarding?.installPromptSkippedAt;
   const installInstructions = getInstallInstructions();
@@ -139,6 +139,22 @@ const buildSteps = ({ onboarding, tutorialHomeId }) => {
       title: "Edita o empieza la compra",
       text: "En cada lista puedes editar productos y cantidades, o entrar en modo compra para registrar lo que encuentras.",
     },
+    tutorialHomeId &&
+      tutorialListId && {
+        id: "list-add-screen",
+        route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
+        target: "list-add-product",
+        title: "Añade productos a una lista",
+        text: "En editar lista puedes añadir productos del hogar, ajustar cantidades y preparar la compra antes de salir.",
+      },
+    tutorialHomeId &&
+      tutorialListId && {
+        id: "list-import-text",
+        route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
+        target: "list-import-text",
+        title: "Importa texto o un menú",
+        text: "Pega una lista generada por ChatGPT: NotApp suma cantidades si el producto ya estaba y te deja crear los no encontrados con foto.",
+      },
     tutorialHomeId && {
       id: "products",
       route: `/hogar/${tutorialHomeId}`,
@@ -156,6 +172,22 @@ const buildSteps = ({ onboarding, tutorialHomeId }) => {
       text: "Puedes crear productos con nombre, descripción, supermercado, categorías e imagen.",
     },
     tutorialHomeId && {
+      id: "product-import",
+      route: `/hogar/${tutorialHomeId}`,
+      section: "productos",
+      target: "product-import",
+      title: "Importa productos",
+      text: "Puedes traer básicos recomendados, copiar productos de otro hogar y decidir si quieres buscar fotos automáticamente.",
+    },
+    tutorialHomeId && {
+      id: "product-chatgpt",
+      route: `/hogar/${tutorialHomeId}`,
+      section: "productos",
+      target: "product-chatgpt",
+      title: "Prepara listas con ChatGPT",
+      text: "Este botón copia tu catálogo en un prompt. ChatGPT devuelve un bloque que luego puedes pegar en Importar texto dentro de una lista.",
+    },
+    tutorialHomeId && {
       id: "product-images",
       route: `/hogar/${tutorialHomeId}`,
       section: "productos",
@@ -165,12 +197,22 @@ const buildSteps = ({ onboarding, tutorialHomeId }) => {
     },
     tutorialHomeId && {
       id: "shopping-mode",
-      route: `/hogar/${tutorialHomeId}`,
-      section: "lista",
-      target: "list-card-do",
+      route: tutorialListId
+        ? `/hogar/${tutorialHomeId}/${tutorialListId}/do`
+        : `/hogar/${tutorialHomeId}`,
+      section: tutorialListId ? undefined : "lista",
+      target: tutorialListId ? "shopping-register-status" : "list-card-do",
       title: "Modo compra",
       text: "Durante la compra puedes marcar productos como comprados, indicar cantidades parciales, editar el producto o añadir uno de última hora.",
     },
+    tutorialHomeId &&
+      tutorialListId && {
+        id: "shopping-sync",
+        route: `/hogar/${tutorialHomeId}/${tutorialListId}/do`,
+        target: "shopping-sync-status",
+        title: "Sincronización y conexión",
+        text: "La pantalla avisa si estás online, si el tiempo real está reconectando o si hay cambios pendientes por sincronizar.",
+      },
     {
       id: "profile",
       route: "/profile",
@@ -265,6 +307,7 @@ export default function OnboardingTour() {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState(null);
   const [ensuredTutorialHomeId, setEnsuredTutorialHomeId] = useState("");
+  const [ensuredTutorialListId, setEnsuredTutorialListId] = useState("");
   const [forceReplay, setForceReplay] = useState(
     () => localStorage.getItem(ONBOARDING_REPLAY_KEY) === "true"
   );
@@ -281,13 +324,22 @@ export default function OnboardingTour() {
     forceReplay
       ? ensuredTutorialHomeId || onboarding?.tutorialHomeId || ""
       : onboarding?.tutorialHomeId || ensuredTutorialHomeId || "";
+  const tutorialListId = onboarding?.tutorialListId || "";
+  const resolvedTutorialListId = tutorialListId || ensuredTutorialListId;
   const shouldShow =
     onboardingResponse?.success !== false &&
     onboarding &&
-    (onboarding.completed === false || forceReplay);
+    (onboarding.completed === false ||
+      Number(onboarding.version || 0) < ONBOARDING_VERSION ||
+      forceReplay);
   const steps = useMemo(
-    () => buildSteps({ onboarding, tutorialHomeId }),
-    [onboarding, tutorialHomeId]
+    () =>
+      buildSteps({
+        onboarding,
+        tutorialHomeId,
+        tutorialListId: resolvedTutorialListId,
+      }),
+    [onboarding, tutorialHomeId, resolvedTutorialListId]
   );
   const currentStep = steps[stepIndex];
 
@@ -295,6 +347,7 @@ export default function OnboardingTour() {
     const replayOnboarding = () => {
       localStorage.setItem(ONBOARDING_REPLAY_KEY, "true");
       setEnsuredTutorialHomeId("");
+      setEnsuredTutorialListId("");
       setStepIndex(0);
       setForceReplay(true);
     };
@@ -323,6 +376,7 @@ export default function OnboardingTour() {
 
       if (response?.homeId) {
         setEnsuredTutorialHomeId(response.homeId);
+        setEnsuredTutorialListId(response.listId || "");
         queryClient.invalidateQueries({ queryKey: ["onboarding", userContext?.id] });
       }
     },

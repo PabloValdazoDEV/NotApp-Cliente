@@ -20,6 +20,7 @@ export default function ModalCreateHogar({ clickClose }) {
   const queryClient = useQueryClient();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [useStarterProducts, setUseStarterProducts] = useState(false);
+  const [importStarterImages, setImportStarterImages] = useState(false);
   const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
     STARTER_PRODUCTS.map((product) => product.id)
   );
@@ -63,6 +64,7 @@ export default function ModalCreateHogar({ clickClose }) {
           selectedStarterProductIds.includes(product.id)
         )
       );
+      formData.include_initial_item_images = importStarterImages;
     }
     setLoadingAnimation(true);
 
@@ -163,6 +165,8 @@ export default function ModalCreateHogar({ clickClose }) {
               onEnabledChange={setUseStarterProducts}
               selectedIds={selectedStarterProductIds}
               onSelectedIdsChange={setSelectedStarterProductIds}
+              includeImages={importStarterImages}
+              onIncludeImagesChange={setImportStarterImages}
             />
           </div>
         </div>

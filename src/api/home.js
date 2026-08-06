@@ -1,5 +1,9 @@
 import api from "../api/config";
 
+const IMAGE_IMPORT_TIMEOUT_MS = 180000;
+
+const isTrue = (value) => value === true || value === "true" || value === 1 || value === "1";
+
 export const getAllHomesUser = async (data) => {
   try {
     const response = await api.get(`/home/user-home/${data}`);
@@ -14,11 +18,17 @@ export const postHome = async (data) => {
   try {
     const response = await api.post(`/home/create-home`, data, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: isTrue(data?.include_initial_item_images)
+        ? IMAGE_IMPORT_TIMEOUT_MS
+        : undefined,
     });
 
     return response.data;
   } catch (error) {
-    return { success: false, message: error.response.data.message };
+    return {
+      success: false,
+      message: error.response?.data?.message || "Error al crear el hogar",
+    };
   }
 };
 

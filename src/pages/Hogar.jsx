@@ -98,7 +98,7 @@ const buildProductsExportPrompt = (homeName, items = []) => {
     "Quiero que me ayudes a hacer una lista de compra usando estos productos.",
     "Usa los nombres exactos de este catálogo siempre que puedas.",
     "",
-    "Cuando me respondas, dame SOLO productos para pegar/importar en NotApp con este formato:",
+    "Cuando me respondas, dame primero un bloque de productos para pegar/importar en NotApp con este formato:",
     "",
     "```text",
     "Nombre exacto del producto xCantidad",
@@ -107,7 +107,8 @@ const buildProductsExportPrompt = (homeName, items = []) => {
     "",
     "Reglas:",
     "- Una línea por producto.",
-    "- No añadas explicaciones fuera del bloque de texto.",
+    "- No añadas explicaciones antes del bloque de texto.",
+    '- Después del bloque añade exactamente esta frase: "Copia el bloque anterior, ve a una lista en NotApp y pulsa el botón Importar texto para pegarlo."',
     "- Si necesitas un producto que no aparece en el catálogo, usa un nombre claro y corto.",
     "- Si dudas entre dos nombres, usa el que aparezca literalmente en el catálogo.",
     "",
@@ -729,6 +730,7 @@ export default function Hogar() {
                     </ButtonSecondary>
                     <ButtonSecondary
                       type="button"
+                      data-tour="product-chatgpt"
                       className="rounded-full bg-white shadow-lg"
                       onClick={onCopyProductsForChatGpt}
                     >

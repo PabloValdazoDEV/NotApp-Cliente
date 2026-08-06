@@ -1,5 +1,8 @@
 import api from "../api/config";
 
+const IMAGE_IMPORT_TIMEOUT_MS = 180000;
+
+const isTrue = (value) => value === true || value === "true" || value === 1 || value === "1";
 
 export const postItem = async (data) => {
 
@@ -86,7 +89,9 @@ export const searchItemImages = async (params) => {
 
 export const importItemsFromHome = async (data) => {
   try {
-    const response = await api.post("/item/import-from-home", data);
+    const response = await api.post("/item/import-from-home", data, {
+      timeout: IMAGE_IMPORT_TIMEOUT_MS,
+    });
     return response.data;
   } catch (error) {
     return {
@@ -99,13 +104,31 @@ export const importItemsFromHome = async (data) => {
 
 export const importStarterItems = async (data) => {
   try {
-    const response = await api.post("/item/import-starter-products", data);
+    const response = await api.post("/item/import-starter-products", data, {
+      timeout: isTrue(data?.include_images) ? IMAGE_IMPORT_TIMEOUT_MS : undefined,
+    });
     return response.data;
   } catch (error) {
     return {
       success: false,
       message:
         error.response?.data?.message || "Error al importar productos básicos",
+    };
+  }
+};
+
+export const createMissingItemsForList = async (data) => {
+  try {
+    const response = await api.post("/item/create-missing-list-products", data, {
+      timeout: IMAGE_IMPORT_TIMEOUT_MS,
+    });
+    return response.data;
+  } catch (error) {
+    return {
+      success: false,
+      message:
+        error.response?.data?.message ||
+        "Error al crear y añadir productos no encontrados",
     };
   }
 };

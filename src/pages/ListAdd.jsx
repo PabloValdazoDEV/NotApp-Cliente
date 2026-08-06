@@ -200,15 +200,18 @@ export default function ListAdd() {
   const paginationSource = dataParamsMutateList || dataList;
   const currentItems = getPaginatedRows(paginationSource);
   const currentItemsCount = currentItems.length;
-  const existingItemIds = Array.from(
-    new Set(
-      [
-        ...(currentList?.itemsList || []),
-        ...(currentItems || []),
-      ]
-        .map((itemList) => itemList.item_id || itemList.item?.id)
-        .filter(Boolean)
-    )
+  const existingItemListsByItemId = new Map();
+  [...(currentList?.itemsList || []), ...(currentItems || [])].forEach(
+    (itemList) => {
+      const itemId = itemList.item_id || itemList.item?.id;
+      if (!itemId) return;
+
+      existingItemListsByItemId.set(itemId, itemList);
+    }
+  );
+  const existingItemLists = Array.from(existingItemListsByItemId.values());
+  const existingItemIds = existingItemLists.map(
+    (itemList) => itemList.item_id || itemList.item?.id
   );
 
   return (
@@ -334,6 +337,7 @@ export default function ListAdd() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <ButtonSecondary
             type="button"
+            data-tour="list-import-text"
             className="rounded-full bg-white shadow-lg"
             onClick={() => setModalImportText(true)}
           >
@@ -394,6 +398,7 @@ export default function ListAdd() {
           hogar_id={hogar_id}
           list_id={list_id}
           existingItemIds={existingItemIds}
+          existingItemLists={existingItemLists}
           onImportFinished={() => {
             queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
             mutateFilterParamsList(elementParams);

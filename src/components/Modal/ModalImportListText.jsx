@@ -1,9 +1,14 @@
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { IoMdClose } from "react-icons/io";
-import { MdCheckCircle, MdErrorOutline, MdInfoOutline } from "react-icons/md";
-import { addItemToList } from "../../api/list";
-import { filterParamsItems } from "../../api/item";
+import {
+  MdAutorenew,
+  MdCheckCircle,
+  MdErrorOutline,
+  MdInfoOutline,
+} from "react-icons/md";
+import { addItemToList, updateItemList } from "../../api/list";
+import { createMissingItemsForList, filterParamsItems } from "../../api/item";
 import { useQuery } from "@tanstack/react-query";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
@@ -84,11 +89,13 @@ export default function ModalImportListText({
   hogar_id,
   list_id,
   existingItemIds = [],
+  existingItemLists = [],
   onClickClosed,
   onImportFinished,
 }) {
   const [textValue, setTextValue] = useState("");
   const [isImporting, setIsImporting] = useState(false);
+  const [missingItemsAction, setMissingItemsAction] = useState("skip");
 
   const { data: items, isLoading, error } = useQuery({
     queryKey: ["itemsForTextImport", hogar_id],
@@ -105,6 +112,13 @@ export default function ModalImportListText({
     () => new Set(existingItemIds),
     [existingItemIds]
   );
+  const existingItemListsByItemId = useMemo(() => {
+    return new Map(
+      existingItemLists
+        .map((itemList) => [itemList.item_id || itemList.item?.id, itemList])
+        .filter(([itemId]) => Boolean(itemId))
+    );
+  }, [existingItemLists]);
   const homeItemsByName = useMemo(() => {
     return new Map(
       homeItems.map((item) => [normalizeProductName(item.name), item])
@@ -115,24 +129,47 @@ export default function ModalImportListText({
   const previewItems = useMemo(() => {
     return parsedItems.map((parsedItem) => {
       const matchedItem = homeItemsByName.get(normalizeProductName(parsedItem.name));
-      const alreadyInList = matchedItem ? existingIdsSet.has(matchedItem.id) : false;
+      const existingItemList = matchedItem
+        ? existingItemListsByItemId.get(matchedItem.id)
+        : null;
+      const alreadyInList = matchedItem
+        ? Boolean(existingItemList) || existingIdsSet.has(matchedItem.id)
+        : false;
+      const currentQuantity = existingItemList
+        ? Math.max(Number(existingItemList.quantity) || 0, 0)
+        : null;
+      const targetQuantity = existingItemList
+        ? currentQuantity + parsedItem.quantity
+        : parsedItem.quantity;
 
       return {
         ...parsedItem,
         item: matchedItem,
+        itemList: existingItemList,
+        currentQuantity,
+        targetQuantity,
         status: !matchedItem
           ? "missing"
-          : alreadyInList
+          : existingItemList
+            ? "update"
+            : alreadyInList
             ? "existing"
             : "ready",
       };
     });
-  }, [existingIdsSet, homeItemsByName, parsedItems]);
+  }, [existingIdsSet, existingItemListsByItemId, homeItemsByName, parsedItems]);
 
   const readyItems = previewItems.filter((item) => item.status === "ready");
+  const updateItems = previewItems.filter((item) => item.status === "update");
   const existingItems = previewItems.filter((item) => item.status === "existing");
   const missingItems = previewItems.filter((item) => item.status === "missing");
-  const canImport = readyItems.length > 0 && !isLoading && !isImporting;
+  const shouldCreateMissingItems = missingItemsAction === "create";
+  const missingItemsToApplyCount = shouldCreateMissingItems
+    ? missingItems.length
+    : 0;
+  const itemsToApplyCount =
+    readyItems.length + updateItems.length + missingItemsToApplyCount;
+  const canImport = itemsToApplyCount > 0 && !isLoading && !isImporting;
 
   const onImportItems = async () => {
     if (!canImport) return;
@@ -152,6 +189,37 @@ export default function ModalImportListText({
       }
     }
 
+    for (const previewItem of updateItems) {
+      const response = await updateItemList({
+        item_list_id: previewItem.itemList.id,
+        quantity: previewItem.targetQuantity,
+      });
+
+      if (response?.success === false) {
+        failedItems.push(previewItem.name);
+      }
+    }
+
+    let createdMissingItemsCount = 0;
+    if (shouldCreateMissingItems && missingItems.length > 0) {
+      const response = await createMissingItemsForList({
+        hogar_id,
+        list_id,
+        include_images: true,
+        items: missingItems.map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+        })),
+      });
+
+      if (response?.success === false) {
+        failedItems.push(...missingItems.map((item) => item.name));
+      } else {
+        createdMissingItemsCount =
+          response.item_lists_count || response.created_items_count || missingItems.length;
+      }
+    }
+
     setIsImporting(false);
     onImportFinished?.();
 
@@ -160,7 +228,17 @@ export default function ModalImportListText({
       return;
     }
 
-    toast.success(`${readyItems.length} productos importados`);
+    const importSummary = [
+      readyItems.length > 0 ? `${readyItems.length} añadidos` : "",
+      updateItems.length > 0 ? `${updateItems.length} sumados` : "",
+      createdMissingItemsCount > 0
+        ? `${createdMissingItemsCount} creados y añadidos`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" y ");
+
+    toast.success(`Productos importados: ${importSummary}`);
     onClickClosed?.();
   };
 
@@ -188,9 +266,12 @@ export default function ModalImportListText({
             placeholder={"Pega aquí la lista de ChatGPT:\nLeche x2\nPan x1\nHuevos x1"}
           />
 
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs font-bold">
+          <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs font-bold sm:grid-cols-4">
             <div className="rounded-lg bg-green-50 px-2 py-2 text-green-700">
               {readyItems.length} para añadir
+            </div>
+            <div className="rounded-lg bg-cyan-50 px-2 py-2 text-cyan-700">
+              {updateItems.length} para sumar
             </div>
             <div className="rounded-lg bg-blue-50 px-2 py-2 text-blue-700">
               {existingItems.length} ya están
@@ -224,6 +305,42 @@ export default function ModalImportListText({
 
           {previewItems.length > 0 && (
             <div className="mt-4 flex flex-col gap-2">
+              {missingItems.length > 0 && (
+                <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-sm font-bold text-amber-900">
+                    Hay {missingItems.length} productos no encontrados
+                  </p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setMissingItemsAction("skip")}
+                      className={`rounded-lg border px-3 py-2 text-sm font-bold transition ${
+                        !shouldCreateMissingItems
+                          ? "border-amber-500 bg-white text-amber-800"
+                          : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-white"
+                      }`}
+                    >
+                      No crear ni añadir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMissingItemsAction("create")}
+                      className={`rounded-lg border px-3 py-2 text-sm font-bold transition ${
+                        shouldCreateMissingItems
+                          ? "border-amber-500 bg-white text-amber-800"
+                          : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-white"
+                      }`}
+                    >
+                      Crear y añadir con foto
+                    </button>
+                  </div>
+                  {shouldCreateMissingItems && (
+                    <p className="mt-2 text-xs leading-snug text-amber-700">
+                      Se crearán como productos del hogar, se añadirán a esta lista e intentaremos buscar y subir una foto.
+                    </p>
+                  )}
+                </div>
+              )}
               {previewItems.map((previewItem) => (
                 <article
                   key={`${previewItem.name}-${previewItem.status}`}
@@ -247,9 +364,16 @@ export default function ModalImportListText({
                       Ya está
                     </span>
                   )}
+                  {previewItem.status === "update" && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-cyan-50 px-2 py-1 text-xs font-bold text-cyan-700">
+                      <MdAutorenew /> {previewItem.currentQuantity} +{" "}
+                      {previewItem.quantity} = {previewItem.targetQuantity}
+                    </span>
+                  )}
                   {previewItem.status === "missing" && (
                     <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
-                      <MdErrorOutline /> No encontrado
+                      <MdErrorOutline />{" "}
+                      {shouldCreateMissingItems ? "Crear" : "No encontrado"}
                     </span>
                   )}
                 </article>
@@ -274,7 +398,7 @@ export default function ModalImportListText({
             onClick={onImportItems}
             disabled={!canImport}
           >
-            Importar {readyItems.length}
+            Importar {itemsToApplyCount}
           </ButtonGeneral>
         </div>
       </div>

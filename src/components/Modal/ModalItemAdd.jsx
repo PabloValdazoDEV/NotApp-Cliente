@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import InputGeneral from "../Input/InputGeneral";
@@ -9,7 +9,7 @@ import { addItemToList } from "../../api/list";
 import { filterParamsItems } from "../../api/item";
 import { IoMdClose } from "react-icons/io";
 import ModalItem from "./ModalItem";
-import { getPaginatedRows } from "../../utils/pagination";
+import { getPaginatedRows, getPaginationMeta } from "../../utils/pagination";
 import { ListSkeleton } from "../Skeleton/Skeleton";
 import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
 import {
@@ -39,6 +39,10 @@ export default function ModalItemAdd({
   const [quantities, setQuantities] = useState({});
   const [modalCreateProduct, setModalCreateProduct] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState([]);
+  const excludedItemIds = useMemo(
+    () => [...new Set([...existingItemIds, ...addedItemIds].filter(Boolean))],
+    [addedItemIds, existingItemIds]
+  );
 
   const onSubmitClearParams = () => {
     setSearchValue("");
@@ -56,8 +60,13 @@ export default function ModalItemAdd({
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["itemsToAddList", hogar_id, itemParams],
-    queryFn: () => filterParamsItems({ ...itemParams, id_home: hogar_id }),
+    queryKey: ["itemsToAddList", hogar_id, itemParams, excludedItemIds],
+    queryFn: () =>
+      filterParamsItems({
+        ...itemParams,
+        id_home: hogar_id,
+        exclude_item_ids: excludedItemIds,
+      }),
   });
 
   const mutationAddItem = useMutation({
@@ -101,13 +110,29 @@ export default function ModalItemAdd({
   }, [searchValue]);
 
   const itemRows = getPaginatedRows(items);
-  const hiddenItemIds = new Set([...existingItemIds, ...addedItemIds]);
+  const pagination = getPaginationMeta(items);
+  const hiddenItemIds = useMemo(
+    () => new Set(excludedItemIds),
+    [excludedItemIds]
+  );
 
   const availableItems = itemRows.filter(
     (item) => !hiddenItemIds.has(item.id)
   );
   const searchName = itemParams.name.trim();
   const canCreateSearchedProduct = !isLoading;
+
+  useEffect(() => {
+    const totalPages = Number(pagination?.totalPages);
+    const lastValidPage = Math.max(totalPages || 1, 1);
+
+    if (!isLoading && itemParams.page > lastValidPage) {
+      setItemParams((prev) => ({
+        ...prev,
+        page: lastValidPage,
+      }));
+    }
+  }, [isLoading, itemParams.page, pagination?.totalPages]);
 
   const addCreatedProductToList = (item) => {
     if (!item?.id) return;

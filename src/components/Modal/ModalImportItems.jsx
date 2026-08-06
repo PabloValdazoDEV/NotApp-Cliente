@@ -24,6 +24,7 @@ export default function ModalImportItems({
   const [selectedStarterProductIds, setSelectedStarterProductIds] = useState(
     STARTER_PRODUCTS.map((product) => product.id)
   );
+  const [importStarterImages, setImportStarterImages] = useState(false);
 
   const { data: homesData, isLoading: isLoadingHomes } = useQuery({
     queryKey: ["getAllHomesUser", userContext?.id],
@@ -138,6 +139,7 @@ export default function ModalImportItems({
       mutationImportStarterItems.mutate({
         target_home_id: currentHomeId,
         items: selectedProducts,
+        include_images: importStarterImages,
       });
       return;
     }
@@ -233,6 +235,25 @@ export default function ModalImportItems({
                   </ButtonSecondary>
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 transition hover:border-(--color-primary)">
+                <input
+                  type="checkbox"
+                  checked={importStarterImages}
+                  onChange={(event) => setImportStarterImages(event.target.checked)}
+                  className="mt-1 h-4 w-4 accent-(--color-primary)"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-gray-900">
+                    Importar con fotos
+                  </span>
+                  {importStarterImages && (
+                    <span className="mt-1 block text-xs leading-snug text-amber-700">
+                      Buscar y subir fotos puede tardar un poco y necesita buena conexión.
+                    </span>
+                  )}
+                </span>
+              </label>
 
               <div className="grid max-h-[360px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                 {STARTER_PRODUCTS.map((product) => (

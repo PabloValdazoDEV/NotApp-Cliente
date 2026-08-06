@@ -597,6 +597,7 @@ export default function ListDo() {
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <span
+            data-tour="shopping-sync-status"
             className={`px-3 py-1 rounded-md ${
               isOnline ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
             }`}

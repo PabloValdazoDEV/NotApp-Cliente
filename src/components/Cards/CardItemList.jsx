@@ -232,6 +232,7 @@ return (
           <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:justify-end">
             <button
               type="button"
+              data-tour="shopping-register-status"
               onClick={() => setShowPartialModal(true)}
               className={`flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-xs font-bold text-white shadow-sm transition hover:scale-105 sm:min-w-32 sm:text-sm ${
                 checked
