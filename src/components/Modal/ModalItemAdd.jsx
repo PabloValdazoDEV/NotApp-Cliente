@@ -25,15 +25,17 @@ export default function ModalItemAdd({
   list_id,
   onItemAdded,
   existingItemIds = [],
+  initialSearch = "",
 }) {
+  const initialSearchValue = initialSearch.trim();
   const [itemParams, setItemParams] = useState({
     page: 1,
-    name: "",
+    name: initialSearchValue,
     category: "",
     supermarket: "",
     element: "productos",
   });
-  const [searchValue, setSearchValue] = useState("");
+  const [searchValue, setSearchValue] = useState(initialSearchValue);
   const [quantities, setQuantities] = useState({});
   const [modalCreateProduct, setModalCreateProduct] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState([]);

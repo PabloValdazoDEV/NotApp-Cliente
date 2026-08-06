@@ -13,7 +13,6 @@ import Pagination from "../components/Pagination/Pagination";
 import { useEffect, useState } from "react";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
-import InputForm from "../components/Input/InputFind";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
@@ -24,6 +23,8 @@ import { MdOutlineShoppingCartCheckout } from "react-icons/md";
 import { getPaginatedRows } from "../utils/pagination";
 import ModalItem from "../components/Modal/ModalItem";
 import { ListSkeleton } from "../components/Skeleton/Skeleton";
+import ModalImportListText from "../components/Modal/ModalImportListText";
+import { MdContentPaste } from "react-icons/md";
 
 export default function ListAdd() {
   const queryClient = useQueryClient();
@@ -31,10 +32,12 @@ export default function ListAdd() {
 
   const { hogar_id, list_id } = useParams();
   const [modalCreateItem, setModalCreateItem] = useState(false);
+  const [modalImportText, setModalImportText] = useState(false);
   const [modalDeleteList, setModalDeleteList] = useState(false);
   const [itemToEdit, setItemToEdit] = useState(null);
   const [itemImageToEdit, setItemImageToEdit] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [searchValue, setSearchValue] = useState(searchParams.get("name") || "");
   const [elementParams, setElementParams] = useState({
     page: Number(searchParams.get("page")) || 1,
     name: searchParams.get("name") || "",
@@ -43,7 +46,6 @@ export default function ListAdd() {
 
   // console.log(hogar_id, list_id);
 
-  const { handleSubmit, register, reset } = useForm();
   const {
     handleSubmit: handleSubmitList,
     register: registerList,
@@ -141,21 +143,31 @@ export default function ListAdd() {
     setSearchParams(elementParams, { replace: true });
   }, []);
 
-  const onSubmiFindItems = (data) => {
-    setElementParams((prev) => ({
-      ...prev,
-      page: 1,
-      name: data.name,
-    }));
-  };
+  useEffect(() => {
+    const searchTimer = setTimeout(() => {
+      const nextName = searchValue.trim();
+
+      setElementParams((prev) => {
+        if (prev.name === nextName && prev.page === 1) return prev;
+
+        return {
+          ...prev,
+          page: 1,
+          name: nextName,
+        };
+      });
+    }, 250);
+
+    return () => clearTimeout(searchTimer);
+  }, [searchValue]);
 
   const onSubmitClearParams = () => {
+    setSearchValue("");
     setElementParams({
       page: 1,
       name: "",
       category: "",
     });
-    reset();
   };
 
   const currentList = dataHomeLists?.data?.lists?.find(
@@ -256,13 +268,24 @@ export default function ListAdd() {
         </div>
       </form>
 
-      <InputForm
-        submitPrimary={handleSubmit(onSubmiFindItems)}
-        submitSecondary={onSubmitClearParams}
-        placeholder="Nombre del Pro..."
-        id="name"
-        {...register("name")}
-      />
+      <div className="flex w-full flex-row items-center gap-2">
+        <InputGeneral
+          placeholder="Nombre del Pro..."
+          id="name"
+          name="name"
+          value={searchValue}
+          onChange={(event) => setSearchValue(event.target.value)}
+        />
+        <button
+          type="button"
+          onClick={onSubmitClearParams}
+          aria-label="Limpiar búsqueda"
+          title="Limpiar búsqueda"
+          className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+        >
+          Borrar
+        </button>
+      </div>
 
       {currentItems?.length === 0 && (
         <p className="text-center">Esta lista todavía no tiene productos.</p>
@@ -308,31 +331,42 @@ export default function ListAdd() {
           currentItemsCount > 9 ? "lg:fixed" : "lg:static"
         }`}
       >
-        <ButtonGeneral
-          data-tour="list-add-product"
-          className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
-          onClick={() => {
-            setModalCreateItem(true);
-          }}
-          children={
-            <>
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M12 6v12M6 12h12"
-                />
-              </svg>
-              <span>Añadir otro producto</span>
-            </>
-          }
-        />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <ButtonSecondary
+            type="button"
+            className="rounded-full bg-white shadow-lg"
+            onClick={() => setModalImportText(true)}
+          >
+            <span className="flex items-center justify-center gap-2">
+              <MdContentPaste /> Importar texto
+            </span>
+          </ButtonSecondary>
+          <ButtonGeneral
+            data-tour="list-add-product"
+            className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
+            onClick={() => {
+              setModalCreateItem(true);
+            }}
+            children={
+              <>
+                <svg
+                  className="w-6 h-6"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M12 6v12M6 12h12"
+                  />
+                </svg>
+                <span>Añadir otro producto</span>
+              </>
+            }
+          />
+        </div>
       </div>
 
       <Pagination
@@ -344,6 +378,7 @@ export default function ListAdd() {
         <ModalItemAdd
           hogar_id={hogar_id}
           list_id={list_id}
+          initialSearch={searchValue}
           existingItemIds={existingItemIds}
           onItemAdded={() => {
             queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
@@ -351,6 +386,20 @@ export default function ListAdd() {
           }}
           onClickClosed={() => {
             setModalCreateItem(false);
+          }}
+        />
+      )}
+      {modalImportText && (
+        <ModalImportListText
+          hogar_id={hogar_id}
+          list_id={list_id}
+          existingItemIds={existingItemIds}
+          onImportFinished={() => {
+            queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
+            mutateFilterParamsList(elementParams);
+          }}
+          onClickClosed={() => {
+            setModalImportText(false);
           }}
         />
       )}

@@ -1,7 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useCallback, useEffect, useState } from "react";
 import { FaUserGroup } from "react-icons/fa6";
-import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHome, deleteHome } from "../api/home";
 import { IoArrowBack } from "react-icons/io5";
@@ -17,7 +16,6 @@ import { filterParamsItems } from "../api/item";
 import { filterParamsList } from "../api/list";
 import CardList from "../components/Cards/CardList";
 import ModalList from "../components/Modal/ModalList";
-import InputForm from "../components/Input/InputFind";
 import Pagination from "../components/Pagination/Pagination";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import ModalEditHogar from "../components/Modal/ModalEditHogar";
@@ -25,6 +23,10 @@ import HogarMembers from "./HogarMembers";
 import ModalImportItems from "../components/Modal/ModalImportItems";
 import { getPaginatedRows } from "../utils/pagination";
 import { ListSkeleton, PageSkeleton } from "../components/Skeleton/Skeleton";
+import InputGeneral from "../components/Input/InputGeneral";
+import { CATEGORY_LABELS } from "../constants/categories";
+import { SUPERMARKET_LABELS } from "../constants/supermarkets";
+import { MdContentCopy } from "react-icons/md";
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
@@ -52,6 +54,102 @@ const sortListsForHome = (lists = []) => {
   });
 };
 
+const getPrimaryCategoryLabel = (item) => {
+  const category = item.categories?.[0] || "OTROS";
+  return CATEGORY_LABELS[category] || category;
+};
+
+const buildProductsExportPrompt = (homeName, items = []) => {
+  const sortedItems = [...items].sort((a, b) => {
+    const categoryResult = getPrimaryCategoryLabel(a).localeCompare(
+      getPrimaryCategoryLabel(b)
+    );
+
+    if (categoryResult !== 0) return categoryResult;
+    return a.name.localeCompare(b.name);
+  });
+  const groups = sortedItems.reduce((acc, item) => {
+    const categoryLabel = getPrimaryCategoryLabel(item);
+    acc[categoryLabel] = acc[categoryLabel] || [];
+    acc[categoryLabel].push(item);
+    return acc;
+  }, {});
+  const productLines = Object.entries(groups).flatMap(([category, groupItems]) => [
+    `## ${category}`,
+    ...groupItems.map((item) => {
+      const details = [
+        item.description ? `descripcion: ${item.description}` : "",
+        item.supermarket && item.supermarket !== "CUALQUIERA"
+          ? `supermercado: ${
+              SUPERMARKET_LABELS[item.supermarket] || item.supermarket
+            }`
+          : "",
+        item.price ? `precio aprox: ${item.price}` : "",
+      ].filter(Boolean);
+
+      return `- ${item.name}${details.length ? ` (${details.join("; ")})` : ""}`;
+    }),
+    "",
+  ]);
+
+  return [
+    `# Productos de NotApp - ${homeName || "Mi hogar"}`,
+    "",
+    "Quiero que me ayudes a hacer una lista de compra usando estos productos.",
+    "Usa los nombres exactos de este catálogo siempre que puedas.",
+    "",
+    "Cuando me respondas, dame SOLO productos para pegar/importar en NotApp con este formato:",
+    "",
+    "```text",
+    "Nombre exacto del producto xCantidad",
+    "Otro producto x2",
+    "```",
+    "",
+    "Reglas:",
+    "- Una línea por producto.",
+    "- No añadas explicaciones fuera del bloque de texto.",
+    "- Si necesitas un producto que no aparece en el catálogo, usa un nombre claro y corto.",
+    "- Si dudas entre dos nombres, usa el que aparezca literalmente en el catálogo.",
+    "",
+    "Catálogo disponible:",
+    "",
+    ...productLines,
+  ].join("\n");
+};
+
+const copyTextToClipboard = async (text) => {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Some installed mobile browsers expose the API but block the write.
+    }
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "0";
+  textarea.style.left = "0";
+  textarea.style.width = "1px";
+  textarea.style.height = "1px";
+  textarea.style.opacity = "0";
+
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+
+  const copied = document.execCommand("copy");
+  document.body.removeChild(textarea);
+
+  if (!copied) {
+    throw new Error("Clipboard copy failed");
+  }
+};
+
 export default function Hogar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -64,6 +162,7 @@ export default function Hogar() {
     element: searchParams.get("element") || "lista",
     page: Number(searchParams.get("page")) || 1,
     name: searchParams.get("name") || "",
+    title: searchParams.get("title") || "",
     category: searchParams.get("category") || "",
   });
   const [modalDeleteHogar, setModalDeleteHogar] = useState(false);
@@ -83,8 +182,16 @@ export default function Hogar() {
     productos: elementParams.element === "productos" ? true : false,
     listas: elementParams.element === "lista" ? true : false,
   });
+  const [productSearchValue, setProductSearchValue] = useState(
+    searchParams.get("name") || ""
+  );
+  const [listSearchValue, setListSearchValue] = useState(
+    searchParams.get("title") || ""
+  );
 
   const setHogarSection = useCallback((section) => {
+    setProductSearchValue("");
+    setListSearchValue("");
     const nextActive = {
       hogar: section === "hogar",
       productos: section === "productos",
@@ -100,8 +207,6 @@ export default function Hogar() {
       category: "",
     });
   }, []);
-
-  const { register, handleSubmit, reset } = useForm();
 
   const {
     data: dataHogar,
@@ -274,42 +379,80 @@ export default function Hogar() {
     };
   }, [active.listas, elementParams, mutateFilterParamsList]);
 
-  // OnSubmits
+  useEffect(() => {
+    if (!active.listas) return;
 
-  const onSubmiFindItems = (data) => {
-    setElementParams({
-      ...elementParams,
-      page: 1,
-      name: data.nameFindItemMobile || data.nameFindItem,
-      element: "productos",
-    });
-  };
-  const onSubmiFindList = (data) => {
-    setElementParams({
-      ...elementParams,
-      page: 1,
-      title: data.titleFindListMobile || data.titleFindList,
+    const searchTimer = setTimeout(() => {
+      const nextTitle = listSearchValue.trim();
+
+      setElementParams((prev) => {
+        if (prev.title === nextTitle && prev.page === 1) return prev;
+
+        return {
+          ...prev,
+          element: "lista",
+          page: 1,
+          title: nextTitle,
+        };
+      });
+    }, 250);
+
+    return () => clearTimeout(searchTimer);
+  }, [active.listas, listSearchValue]);
+
+  useEffect(() => {
+    if (!active.productos) return;
+
+    const searchTimer = setTimeout(() => {
+      const nextName = productSearchValue.trim();
+
+      setElementParams((prev) => {
+        if (prev.name === nextName && prev.page === 1) return prev;
+
+        return {
+          ...prev,
+          element: "productos",
+          page: 1,
+          name: nextName,
+        };
+      });
+    }, 250);
+
+    return () => clearTimeout(searchTimer);
+  }, [active.productos, productSearchValue]);
+
+  const onSubmitClearListSearch = () => {
+    setListSearchValue("");
+    setElementParams((prev) => ({
+      ...prev,
       element: "lista",
-    });
+      page: 1,
+      title: "",
+    }));
   };
-  const onSubmitClearParams = () => {
-    if (elementParams.element == "lista") {
-      setElementParams({
-        element: "lista",
-        page: 1,
-        name: "",
-        title: "",
-        category: "",
-      });
-    } else {
-      setElementParams({
-        element: "productos",
-        page: 1,
-        name: "",
-        category: "",
-      });
+  const onSubmitClearProductSearch = () => {
+    setProductSearchValue("");
+    setElementParams((prev) => ({
+      ...prev,
+      element: "productos",
+      page: 1,
+      name: "",
+    }));
+  };
+  const onCopyProductsForChatGpt = async () => {
+    const products = dataHogar?.items || [];
+
+    if (products.length === 0) {
+      toast.error("No hay productos para copiar");
+      return;
     }
-    reset();
+
+    try {
+      await copyTextToClipboard(buildProductsExportPrompt(dataHogar?.name, products));
+      toast.success("Productos copiados para ChatGPT");
+    } catch {
+      toast.error("No se ha podido copiar al portapapeles");
+    }
   };
   const onSubmitDteleteHogar = () => {
     mutationDeleteHogar.mutate(hogar_id);
@@ -519,16 +662,28 @@ export default function Hogar() {
 
         {active.productos && (
           <>
-            <InputForm
-              submitPrimary={handleSubmit(onSubmiFindItems)}
-              submitSecondary={onSubmitClearParams}
-              placeholder="Nombre del Pro..."
-              id="nameFindItemMobile"
-              className={`flex flex-row gap-3 md:hidden w-full ${
+            <div
+              className={`flex w-full flex-row items-center gap-2 ${
                 active.hogar && "hidden"
               }`}
-              {...register("nameFindItemMobile")}
-            />
+            >
+              <InputGeneral
+                placeholder="Nombre del Pro..."
+                id="nameFindItemMobile"
+                name="nameFindItemMobile"
+                value={productSearchValue}
+                onChange={(event) => setProductSearchValue(event.target.value)}
+              />
+              <button
+                type="button"
+                onClick={onSubmitClearProductSearch}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+              >
+                Borrar
+              </button>
+            </div>
             <div className="flex w-full flex-col gap-3">
               {isLoadingParamsMutateItem && itemRows.length === 0 && (
                 <div className="md:col-span-2">
@@ -562,15 +717,26 @@ export default function Hogar() {
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 {(isOwner || isAdmin) && (
-                  <ButtonSecondary
-                    data-tour="product-import"
-                    className="rounded-full bg-white shadow-lg"
-                    onClick={() => {
-                      setModalImportItems(true);
-                    }}
-                  >
-                    Importar productos
-                  </ButtonSecondary>
+                  <>
+                    <ButtonSecondary
+                      data-tour="product-import"
+                      className="rounded-full bg-white shadow-lg"
+                      onClick={() => {
+                        setModalImportItems(true);
+                      }}
+                    >
+                      Importar productos
+                    </ButtonSecondary>
+                    <ButtonSecondary
+                      type="button"
+                      className="rounded-full bg-white shadow-lg"
+                      onClick={onCopyProductsForChatGpt}
+                    >
+                      <span className="flex items-center justify-center gap-2">
+                        <MdContentCopy /> Copiar para ChatGPT
+                      </span>
+                    </ButtonSecondary>
+                  </>
                 )}
                 <ButtonGeneral
                   data-tour="product-create"
@@ -609,16 +775,28 @@ export default function Hogar() {
 
         {active.listas && (
           <>
-            <InputForm
-              submitPrimary={handleSubmit(onSubmiFindList)}
-              submitSecondary={onSubmitClearParams}
-              placeholder="Nombre de la List..."
-              id="titleFindListMobile"
-              className={`flex flex-row gap-3 md:hidden w-full ${
+            <div
+              className={`flex w-full flex-row items-center gap-2 ${
                 active.hogar && "hidden"
               }`}
-              {...register("titleFindListMobile")}
-            />
+            >
+              <InputGeneral
+                placeholder="Nombre de la List..."
+                id="titleFindListMobile"
+                name="titleFindListMobile"
+                value={listSearchValue}
+                onChange={(event) => setListSearchValue(event.target.value)}
+              />
+              <button
+                type="button"
+                onClick={onSubmitClearListSearch}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+              >
+                Borrar
+              </button>
+            </div>
             <div className="grid md:grid-cols-2 md:gap-10 gap-5">
               {isLoadingParamsMutateList && listRows.length === 0 && (
                 <div className="md:col-span-2">

@@ -1,0 +1,283 @@
+import { useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { IoMdClose } from "react-icons/io";
+import { MdCheckCircle, MdErrorOutline, MdInfoOutline } from "react-icons/md";
+import { addItemToList } from "../../api/list";
+import { filterParamsItems } from "../../api/item";
+import { useQuery } from "@tanstack/react-query";
+import ButtonGeneral from "../Buttons/ButtonGeneral";
+import ButtonSecondary from "../Buttons/ButtonSecondary";
+import { ListSkeleton } from "../Skeleton/Skeleton";
+import { getPaginatedRows } from "../../utils/pagination";
+
+const normalizeProductName = (value = "") =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+
+const getTextToParse = (value = "") => {
+  const codeBlocks = [...value.matchAll(/```(?:text|txt|markdown|md)?\s*([\s\S]*?)```/gi)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+
+  return codeBlocks.length > 0 ? codeBlocks.join("\n") : value;
+};
+
+const parseImportLine = (line) => {
+  const cleanLine = line
+    .trim()
+    .replace(/^[-*•]\s+/, "")
+    .replace(/^\d+[.)]\s+/, "")
+    .replace(/^\[[ xX]\]\s+/, "")
+    .trim();
+
+  if (!cleanLine || cleanLine.startsWith("#") || cleanLine.startsWith("```")) {
+    return null;
+  }
+
+  const suffixQuantity = cleanLine.match(/^(.+?)\s*(?:x|×)\s*(\d+)$/i);
+  if (suffixQuantity) {
+    return {
+      name: suffixQuantity[1].trim(),
+      quantity: Math.max(Number(suffixQuantity[2]) || 1, 1),
+    };
+  }
+
+  const prefixQuantity = cleanLine.match(/^(\d+)\s*(?:x|×)\s+(.+)$/i);
+  if (prefixQuantity) {
+    return {
+      name: prefixQuantity[2].trim(),
+      quantity: Math.max(Number(prefixQuantity[1]) || 1, 1),
+    };
+  }
+
+  return {
+    name: cleanLine,
+    quantity: 1,
+  };
+};
+
+const parseImportText = (value = "") => {
+  const groupedItems = new Map();
+
+  getTextToParse(value)
+    .split("\n")
+    .map(parseImportLine)
+    .filter((item) => item?.name)
+    .forEach((item) => {
+      const key = normalizeProductName(item.name);
+      const previousItem = groupedItems.get(key);
+
+      groupedItems.set(key, {
+        name: previousItem?.name || item.name,
+        quantity: (previousItem?.quantity || 0) + item.quantity,
+      });
+    });
+
+  return [...groupedItems.values()];
+};
+
+export default function ModalImportListText({
+  hogar_id,
+  list_id,
+  existingItemIds = [],
+  onClickClosed,
+  onImportFinished,
+}) {
+  const [textValue, setTextValue] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
+
+  const { data: items, isLoading, error } = useQuery({
+    queryKey: ["itemsForTextImport", hogar_id],
+    queryFn: () =>
+      filterParamsItems({
+        id_home: hogar_id,
+        page: 1,
+        pageSize: 1000,
+      }),
+  });
+
+  const homeItems = getPaginatedRows(items);
+  const existingIdsSet = useMemo(
+    () => new Set(existingItemIds),
+    [existingItemIds]
+  );
+  const homeItemsByName = useMemo(() => {
+    return new Map(
+      homeItems.map((item) => [normalizeProductName(item.name), item])
+    );
+  }, [homeItems]);
+
+  const parsedItems = useMemo(() => parseImportText(textValue), [textValue]);
+  const previewItems = useMemo(() => {
+    return parsedItems.map((parsedItem) => {
+      const matchedItem = homeItemsByName.get(normalizeProductName(parsedItem.name));
+      const alreadyInList = matchedItem ? existingIdsSet.has(matchedItem.id) : false;
+
+      return {
+        ...parsedItem,
+        item: matchedItem,
+        status: !matchedItem
+          ? "missing"
+          : alreadyInList
+            ? "existing"
+            : "ready",
+      };
+    });
+  }, [existingIdsSet, homeItemsByName, parsedItems]);
+
+  const readyItems = previewItems.filter((item) => item.status === "ready");
+  const existingItems = previewItems.filter((item) => item.status === "existing");
+  const missingItems = previewItems.filter((item) => item.status === "missing");
+  const canImport = readyItems.length > 0 && !isLoading && !isImporting;
+
+  const onImportItems = async () => {
+    if (!canImport) return;
+
+    setIsImporting(true);
+    const failedItems = [];
+
+    for (const previewItem of readyItems) {
+      const response = await addItemToList({
+        list_id,
+        item_id: previewItem.item.id,
+        quantity: previewItem.quantity,
+      });
+
+      if (response?.success === false) {
+        failedItems.push(previewItem.name);
+      }
+    }
+
+    setIsImporting(false);
+    onImportFinished?.();
+
+    if (failedItems.length > 0) {
+      toast.error(`No se han podido importar ${failedItems.length} productos`);
+      return;
+    }
+
+    toast.success(`${readyItems.length} productos importados`);
+    onClickClosed?.();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 backdrop-blur-sm">
+      <div className="relative flex max-h-[90vh] w-full max-w-[680px] flex-col rounded-2xl bg-white shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
+          <h1 className="text-xl font-semibold tracking-tight text-gray-900">
+            Importar texto
+          </h1>
+          <button
+            type="button"
+            className="rounded-full p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-500"
+            onClick={onClickClosed}
+          >
+            <IoMdClose className="text-2xl" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+          <textarea
+            value={textValue}
+            onChange={(event) => setTextValue(event.target.value)}
+            className="min-h-40 w-full resize-y rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-sm outline-none transition focus:border-[color:var(--color-primary)] focus:ring-2 focus:ring-[color:var(--color-primary)]/20"
+            placeholder={"Pega aquí la lista de ChatGPT:\nLeche x2\nPan x1\nHuevos x1"}
+          />
+
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs font-bold">
+            <div className="rounded-lg bg-green-50 px-2 py-2 text-green-700">
+              {readyItems.length} para añadir
+            </div>
+            <div className="rounded-lg bg-blue-50 px-2 py-2 text-blue-700">
+              {existingItems.length} ya están
+            </div>
+            <div className="rounded-lg bg-amber-50 px-2 py-2 text-amber-700">
+              {missingItems.length} no encontrados
+            </div>
+          </div>
+
+          {isLoading && (
+            <div className="mt-4">
+              <ListSkeleton rows={3} />
+            </div>
+          )}
+
+          {error && (
+            <p className="mt-4 text-center text-sm text-red-500">
+              No se han podido cargar los productos del hogar.
+            </p>
+          )}
+
+          {!isLoading && previewItems.length === 0 && (
+            <div className="mt-4 flex items-start gap-2 rounded-xl bg-gray-50 p-3 text-sm text-gray-600">
+              <MdInfoOutline className="mt-0.5 shrink-0 text-lg" />
+              <p>
+                Pega una línea por producto. Puedes usar cantidades como
+                Leche x2.
+              </p>
+            </div>
+          )}
+
+          {previewItems.length > 0 && (
+            <div className="mt-4 flex flex-col gap-2">
+              {previewItems.map((previewItem) => (
+                <article
+                  key={`${previewItem.name}-${previewItem.status}`}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3"
+                >
+                  <div className="min-w-0">
+                    <h2 className="break-words text-sm font-bold text-gray-950">
+                      {previewItem.item?.name || previewItem.name}
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Cantidad: {previewItem.quantity}
+                    </p>
+                  </div>
+                  {previewItem.status === "ready" && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-700">
+                      <MdCheckCircle /> Listo
+                    </span>
+                  )}
+                  {previewItem.status === "existing" && (
+                    <span className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700">
+                      Ya está
+                    </span>
+                  )}
+                  {previewItem.status === "missing" && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
+                      <MdErrorOutline /> No encontrado
+                    </span>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-col gap-2 border-t border-gray-100 px-5 py-4 sm:flex-row sm:justify-end">
+          <ButtonSecondary
+            type="button"
+            className="w-full sm:w-fit"
+            onClick={() => setTextValue("")}
+            disabled={!textValue || isImporting}
+          >
+            Borrar
+          </ButtonSecondary>
+          <ButtonGeneral
+            type="button"
+            className="w-full sm:w-fit"
+            loading={isImporting}
+            onClick={onImportItems}
+            disabled={!canImport}
+          >
+            Importar {readyItems.length}
+          </ButtonGeneral>
+        </div>
+      </div>
+    </div>
+  );
+}

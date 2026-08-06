@@ -4,19 +4,22 @@ export default function ButtonGeneral({
   type = "button",
   className = "",
   loading = false,
+  disabled = false,
   title,
   ariaLabel,
   ...rest
 }) {
+  const isDisabled = loading || disabled;
+
   return (
     <button
       {...rest}
-      disabled={loading ? true : false}
+      disabled={isDisabled}
       type={type}
       onClick={onClick}
       title={title}
       aria-label={ariaLabel}
-      className={`px-5 h-10 text-sm font-bold text-white bg-(--color-primary) hover:bg-(--color-primary)-hover active:bg-blue-700 rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-(--color-primary) focus:ring-offset-2 hover:scale-105 ${className}`.trim()}
+      className={`px-5 h-10 text-sm font-bold text-white bg-(--color-primary) hover:bg-(--color-primary)-hover active:bg-blue-700 rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-(--color-primary) focus:ring-offset-2 hover:scale-105 disabled:pointer-events-none disabled:opacity-50 disabled:hover:scale-100 ${className}`.trim()}
     >
       {loading ? (
         <div className="flex items-center gap-2 h-6">
