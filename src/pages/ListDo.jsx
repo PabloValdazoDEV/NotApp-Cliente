@@ -3,6 +3,7 @@ import CardItemList from "../components/Cards/CardItemList";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import Cookies from "js-cookie";
 import toast from "react-hot-toast";
 import { getList, updateItemList } from "../api/list";
 import { getSocketUrl } from "../api/socket";
@@ -253,7 +254,11 @@ export default function ListDo() {
   }, []);
 
   useEffect(() => {
+    const token = Cookies.get("token");
     const socket = io(getSocketUrl(), {
+      auth: {
+        token,
+      },
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -273,6 +278,10 @@ export default function ListDo() {
     });
 
     socket.on("disconnect", () => {
+      setSocketConnected(false);
+    });
+
+    socket.on("connect_error", () => {
       setSocketConnected(false);
     });
 
@@ -309,6 +318,12 @@ export default function ListDo() {
     socket.on("itemlist:deleted", (itemList) => {
       if (itemList.list_id === list_id) {
         setItems((prev) => prev.filter((item) => item.id !== itemList.id));
+      }
+    });
+
+    socket.on("list:error", (payload) => {
+      if (payload?.list_id === list_id && payload.message) {
+        toast.error(payload.message);
       }
     });
 

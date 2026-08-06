@@ -20,6 +20,8 @@ import RegisterSpecial from "./pages/RegisterSpecial";
 import Profile from "./pages/Profile";
 import ListDo from "./pages/ListDo";
 import ListAdd from "./pages/ListAdd";
+import Menu from "./pages/Menu";
+import PublicMenu from "./pages/PublicMenu";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import CookiesPolicy from "./pages/CookiesPolicy";
 import { PageSkeleton } from "./components/Skeleton/Skeleton";
@@ -52,6 +54,7 @@ function App() {
       <Routes>
         <Route path="/privacidad" element={<PrivacyPolicy />} />
         <Route path="/cookies" element={<CookiesPolicy />} />
+        <Route path="/menu-publico/:token" element={<PublicMenu />} />
         <Route path="/login" element={<PublicRoute element={<Login />} />} />
         <Route
           path={register}
@@ -64,6 +67,10 @@ function App() {
         <Route
           path="/register-special"
           element={<PublicRoute element={<RegisterSpecial />} />}
+        />
+        <Route
+          path="/hogar/:hogar_id/menu"
+          element={<PrivateRoute element={<Menu />} />}
         />
         <Route path="/" element={<PrivateRoute element={<Layout />} />}>
           <Route index element={<Home />} />

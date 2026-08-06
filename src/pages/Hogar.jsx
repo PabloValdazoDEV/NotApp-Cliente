@@ -625,6 +625,14 @@ export default function Hogar() {
                 Lista
               </p>
               <p
+                className="flex items-center justify-center border-b-2 border-transparent px-3 py-3 text-sm font-semibold whitespace-nowrap text-[#616f89] transition-colors hover:text-[#111318] cursor-pointer"
+                onClick={() => {
+                  navigate(`/hogar/${hogar_id}/menu`);
+                }}
+              >
+                Menú
+              </p>
+              <p
                 data-tour="hogar-products-tab"
                 className={`flex items-center justify-center px-3 py-3 border-b-2 transition-colors cursor-pointer  ${
                   active.productos
