@@ -67,6 +67,7 @@ export default function ModalImportItems({
       }
 
       toast.success(data.message || "Productos importados correctamente");
+      if (data.warning) toast(data.warning);
       onImported?.();
       onClickClosed();
     },
@@ -84,6 +85,7 @@ export default function ModalImportItems({
       }
 
       toast.success(data.message || "Productos básicos importados");
+      if (data.warning) toast(data.warning);
       onImported?.();
       onClickClosed();
     },
@@ -335,36 +337,42 @@ export default function ModalImportItems({
                   </div>
 
                   <div className="grid max-h-[360px] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-                    {sourceItems.map((item) => (
-                      <label
-                        key={item.id}
-                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition hover:border-(--color-primary) hover:bg-gray-50"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedItemIds.includes(item.id)}
-                          onChange={() => toggleItem(item.id)}
-                          className="mt-1 h-4 w-4 accent-(--color-primary)"
-                        />
-                        {item.image && (
-                          <img
-                            src={`https://res.cloudinary.com/${
-                              import.meta.env.VITE_NAME_CLOUDINARY
-                            }/image/upload/f_auto,q_auto,w_200/${item.image}`}
-                            alt={item.name}
-                            className="h-12 w-12 rounded-lg object-cover"
+                    {sourceItems.map((item) => {
+                      const description = item.description?.trim();
+
+                      return (
+                        <label
+                          key={item.id}
+                          className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition hover:border-(--color-primary) hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedItemIds.includes(item.id)}
+                            onChange={() => toggleItem(item.id)}
+                            className="mt-1 h-4 w-4 accent-(--color-primary)"
                           />
-                        )}
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-gray-900">
-                            {item.name}
+                          {item.image && (
+                            <img
+                              src={`https://res.cloudinary.com/${
+                                import.meta.env.VITE_NAME_CLOUDINARY
+                              }/image/upload/f_auto,q_auto,w_200/${item.image}`}
+                              alt={item.name}
+                              className="h-12 w-12 rounded-lg object-cover"
+                            />
+                          )}
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-gray-900">
+                              {item.name}
+                            </span>
+                            {description && (
+                              <span className="block text-xs text-gray-500">
+                                {description}
+                              </span>
+                            )}
                           </span>
-                          <span className="block text-xs text-gray-500">
-                            {item.description || "Sin descripción"}
-                          </span>
-                        </span>
-                      </label>
-                    ))}
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               )}

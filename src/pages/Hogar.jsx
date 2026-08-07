@@ -151,6 +151,17 @@ const copyTextToClipboard = async (text) => {
   }
 };
 
+const getHomePlanBadge = (home) => {
+  const isPremium = home?.effective_plan && home.effective_plan !== "FREE";
+
+  return {
+    label: isPremium ? "Premium" : "Free",
+    className: isPremium
+      ? "border-blue-100 bg-blue-50 text-blue-700"
+      : "border-gray-200 bg-gray-50 text-gray-600",
+  };
+};
+
 export default function Hogar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -468,6 +479,7 @@ export default function Hogar() {
 
   const itemRows = getPaginatedRows(dataParamsMutateItem);
   const listRows = getPaginatedRows(dataParamsMutateList);
+  const homePlanBadge = getHomePlanBadge(dataHogar);
   const otherMembers =
     dataHogar?.members?.filter((member) => member.user_id !== userContext.id) ||
     [];
@@ -542,6 +554,11 @@ export default function Hogar() {
                   <p className="text-[#616f89] text-sm font-medium flex flex-row gap-2 items-center">
                     <FaUserGroup /> {dataHogar?.members.length} miembros
                   </p>
+                  <span
+                    className={`rounded-md border px-2 py-0.5 text-xs font-bold ${homePlanBadge.className}`}
+                  >
+                    {homePlanBadge.label}
+                  </span>
                 </div>
               </div>
               <div className="flex gap-3 w-full sm:w-auto mt-2 sm:mt-0">
@@ -625,6 +642,7 @@ export default function Hogar() {
                 Lista
               </p>
               <p
+                data-tour="hogar-menu-tab"
                 className="flex items-center justify-center border-b-2 border-transparent px-3 py-3 text-sm font-semibold whitespace-nowrap text-[#616f89] transition-colors hover:text-[#111318] cursor-pointer"
                 onClick={() => {
                   navigate(`/hogar/${hogar_id}/menu`);

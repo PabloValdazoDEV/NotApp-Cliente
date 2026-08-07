@@ -12,6 +12,7 @@ export default function RegisterSpecial() {
   const [messageInfo, setMessageInfo] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loadingAnimation, setLoadingAnimation] = useState(false);
+  const [invitedEmail, setInvitedEmail] = useState("");
   const [validation, setValidation] = useState({
     emailConfirm: false,
     passwordConfirm: false,
@@ -63,6 +64,17 @@ export default function RegisterSpecial() {
       if (response.message !== "Token valido") {
         navigate("/login");
         refetchUser();
+        return;
+      }
+
+      if (response.email) {
+        setInvitedEmail(response.email);
+        setValue("email", response.email, { shouldValidate: true });
+        setValue("emailConfirm", response.email, { shouldValidate: true });
+        setValidation((prev) => ({
+          ...prev,
+          emailConfirm: true,
+        }));
       }
     },
   });
@@ -163,6 +175,8 @@ export default function RegisterSpecial() {
                   id="email"
                   name="email"
                   {...register("email", { required: true })}
+                  readOnly={Boolean(invitedEmail)}
+                  className={invitedEmail ? "bg-gray-100 text-gray-500" : ""}
                 />
                 {errors.email && (
                   <p className="text-red-500 text-xs absolute top-[-18px] left-0">
@@ -178,6 +192,8 @@ export default function RegisterSpecial() {
                   name="emailConfirm"
                   autoComplete="new-email"
                   {...register("emailConfirm", { required: true })}
+                  readOnly={Boolean(invitedEmail)}
+                  className={invitedEmail ? "bg-gray-100 text-gray-500" : ""}
                 />
                 {errors.emailConfirm && (
                   <p className="text-red-500 text-xs absolute top-[-18px] left-0">

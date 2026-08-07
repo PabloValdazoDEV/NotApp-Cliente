@@ -46,6 +46,7 @@ export default function CardItemList({
       ? "Falta 1 unidad"
       : `Faltan ${missingQuantity} unidades`;
   const product = dataProv?.item;
+  const productDescription = product?.description?.trim();
   const productImageUrl = product?.image
     ? `https://res.cloudinary.com/${
         import.meta.env.VITE_NAME_CLOUDINARY
@@ -174,9 +175,11 @@ return (
                 <h2 className="break-words text-sm font-bold leading-tight text-gray-950 sm:text-base">
                   {dataProv.item.name}
                 </h2>
-                <p className="mt-0.5 break-words text-xs leading-snug text-gray-600 sm:text-sm">
-                  {dataProv.item.description || "Sin descripción."}
-                </p>
+                {productDescription && (
+                  <p className="mt-0.5 break-words text-xs leading-snug text-gray-600 sm:text-sm">
+                    {productDescription}
+                  </p>
+                )}
               </div>
               <span
                 className={`w-fit shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold sm:text-xs ${statusStyle}`}
@@ -497,9 +500,11 @@ if(type === "add"){
           <h2 className="break-words text-lg font-bold leading-tight text-gray-950">
             {dataProv.item.name}
           </h2>
-          <p className="mt-1 break-words text-sm leading-snug text-gray-600">
-            {dataProv.item.description || "Sin descripción."}
-          </p>
+          {productDescription && (
+            <p className="mt-1 break-words text-sm leading-snug text-gray-600">
+              {productDescription}
+            </p>
+          )}
 
           {(dataProv.item.categories?.length > 0 ||
             dataProv.item.price ||

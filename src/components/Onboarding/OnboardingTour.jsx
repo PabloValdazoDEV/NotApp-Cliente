@@ -9,13 +9,12 @@ import {
   completeOnboarding,
   ensureTutorialHome,
   getOnboarding,
-  skipInstallPrompt,
   skipOnboarding,
 } from "../../api/onboarding";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 
-const ONBOARDING_VERSION = 2;
+const ONBOARDING_VERSION = 3;
 const ONBOARDING_REPLAY_KEY = "notapp:onboarding:replay";
 const CARD_WIDTH = 360;
 const CARD_ESTIMATED_HEIGHT = 300;
@@ -124,6 +123,20 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       text: "Las listas son lo que usarás para preparar una compra concreta.",
     },
     tutorialHomeId && {
+      id: "menu-tab",
+      route: `/hogar/${tutorialHomeId}`,
+      target: "hogar-menu-tab",
+      title: "Menú semanal",
+      text: "Desde Menú puedes organizar comidas por días, importar un plan semanal y compartirlo con un enlace.",
+    },
+    tutorialHomeId && {
+      id: "menu-import",
+      route: `/hogar/${tutorialHomeId}/menu`,
+      target: "menu-import",
+      title: "Importa un menú",
+      text: "Pega un menú generado por ChatGPT, revisa la vista previa y guárdalo para tener comidas y cenas ordenadas por semana.",
+    },
+    tutorialHomeId && {
       id: "list-create",
       route: `/hogar/${tutorialHomeId}`,
       section: "lista",
@@ -153,7 +166,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
         route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
         target: "list-import-text",
         title: "Importa texto o un menú",
-        text: "Pega una lista generada por ChatGPT: NotApp suma cantidades si el producto ya estaba y te deja crear los no encontrados con foto.",
+        text: "Pega una lista o ingredientes de un menú generados por ChatGPT: puedes desmarcar productos, ajustar cantidades, sumar los que ya estaban y crear los no encontrados con foto.",
       },
     tutorialHomeId && {
       id: "products",
@@ -415,13 +428,6 @@ export default function OnboardingTour() {
     },
   });
 
-  const mutationSkipInstall = useMutation({
-    mutationFn: skipInstallPrompt,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["onboarding", userContext?.id] });
-    },
-  });
-
   useEffect(() => {
     if (!shouldShow || isLoading) return;
     if (mutationEnsureTutorialHome.isPending) return;
@@ -470,6 +476,9 @@ export default function OnboardingTour() {
       return undefined;
     }
 
+    let retryTimeoutId;
+    let retryCount = 0;
+
     const measureTarget = () => {
       const elements = Array.from(
         document.querySelectorAll(`[data-tour="${currentStep.target}"]`)
@@ -481,6 +490,10 @@ export default function OnboardingTour() {
 
       if (!visibleElement) {
         setTargetRect(null);
+        if (retryCount < 12) {
+          retryCount += 1;
+          retryTimeoutId = window.setTimeout(measureTarget, 250);
+        }
         return;
       }
 
@@ -498,6 +511,7 @@ export default function OnboardingTour() {
 
     return () => {
       window.clearTimeout(timeoutId);
+      window.clearTimeout(retryTimeoutId);
       window.removeEventListener("resize", measureTarget);
       window.removeEventListener("scroll", measureTarget, true);
     };
@@ -534,24 +548,6 @@ export default function OnboardingTour() {
 
   const goPrevious = () => {
     setStepIndex((prev) => Math.max(prev - 1, 0));
-  };
-
-  const skipStep = () => {
-    if (isInstallStep && !onboarding?.installPromptSkippedAt) {
-      mutationSkipInstall.mutate();
-    }
-
-    if (isLastStep) {
-      if (forceReplay) {
-        closeReplay();
-        return;
-      }
-
-      mutationComplete.mutate({ version: ONBOARDING_VERSION });
-      return;
-    }
-
-    setStepIndex((prev) => prev + 1);
   };
 
   const skipAll = () => {
@@ -613,7 +609,7 @@ export default function OnboardingTour() {
             ))}
           </ol>
         )}
-        <div className="mt-5 grid grid-cols-3 gap-3">
+        <div className="mt-5 grid grid-cols-2 gap-3">
           <ButtonSecondary
             type="button"
             className="w-full px-3"
@@ -621,15 +617,6 @@ export default function OnboardingTour() {
             onClick={goPrevious}
           >
             Anterior
-          </ButtonSecondary>
-          <ButtonSecondary
-            type="button"
-            className="w-full px-3"
-            onClick={skipStep}
-            loading={mutationSkipInstall.isPending}
-            loadingText="Saltando..."
-          >
-            Saltar paso
           </ButtonSecondary>
           <ButtonGeneral
             type="button"

@@ -68,15 +68,12 @@ function App() {
           path="/register-special"
           element={<PublicRoute element={<RegisterSpecial />} />}
         />
-        <Route
-          path="/hogar/:hogar_id/menu"
-          element={<PrivateRoute element={<Menu />} />}
-        />
         <Route path="/" element={<PrivateRoute element={<Layout />} />}>
           <Route index element={<Home />} />
           <Route path="home" element={<Home />} />
           <Route path="crear-hogar" element={<CreateHogar />} />
           <Route path="hogar/:hogar_id" element={<Hogar />} />
+          <Route path="hogar/:hogar_id/menu" element={<Menu />} />
           <Route path="hogar2/:hogar_id" element={<HogarV1 />} />
           <Route path="hogar/:hogar_id/:list_id/add" element={<ListAdd />} />
           <Route path="hogar/:hogar_id/:list_id/do" element={<ListDo />} />

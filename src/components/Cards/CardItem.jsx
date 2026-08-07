@@ -11,7 +11,7 @@ export default function CardItem({ data, active, editClick, onImageClick }) {
     Boolean(data.price) ||
     (data.supermarket && data.supermarket !== "CUALQUIERA") ||
     categories.length > 0;
-  const description = data.description || "Sin descripción.";
+  const description = data.description?.trim();
   const productImageUrl = data.image
     ? `https://res.cloudinary.com/${
         import.meta.env.VITE_NAME_CLOUDINARY
@@ -57,9 +57,11 @@ export default function CardItem({ data, active, editClick, onImageClick }) {
             <h2 className="break-words text-lg font-bold leading-tight text-gray-950">
               {data.name}
             </h2>
-            <p className="mt-1 break-words text-sm leading-snug text-gray-600">
-              {description}
-            </p>
+            {description && (
+              <p className="mt-1 break-words text-sm leading-snug text-gray-600">
+                {description}
+              </p>
+            )}
           </div>
 
           <button

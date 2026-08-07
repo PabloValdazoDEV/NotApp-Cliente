@@ -1,0 +1,93 @@
+import { useState } from "react";
+import ButtonGeneral from "../Buttons/ButtonGeneral";
+import ButtonSecondary from "../Buttons/ButtonSecondary";
+import InputGeneral from "../Input/InputGeneral";
+
+const CONFIRMATION_TEXT = "ELIMINAR";
+
+export default function ModalDeleteAccount({ loading, onClose, onSubmit }) {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const canDelete = password.trim() && confirmation === CONFIRMATION_TEXT;
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (!canDelete || loading) return;
+
+    onSubmit({
+      password,
+      confirmation,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[color:var(--color-primary)]/10 px-4 backdrop-blur-sm">
+      <form
+        onSubmit={handleSubmit}
+        className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-white p-6 shadow-lg"
+      >
+        <div className="flex flex-col gap-2">
+          <h2 className="text-xl font-bold text-red-700">Eliminar cuenta</h2>
+          <p className="text-sm text-gray-600">
+            Esta accion es permanente. Se borrara tu perfil, tus invitaciones y
+            los hogares donde seas el unico miembro.
+          </p>
+          <p className="text-sm text-gray-600">
+            En hogares compartidos, si eres owner, la propiedad pasara al admin
+            mas antiguo. Si no hay admins, pasara al miembro mas antiguo.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-bold text-gray-800" htmlFor="password">
+            Contraseña
+          </label>
+          <InputGeneral
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Tu contraseña"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label
+            className="text-sm font-bold text-gray-800"
+            htmlFor="delete-confirmation"
+          >
+            Escribe {CONFIRMATION_TEXT}
+          </label>
+          <InputGeneral
+            id="delete-confirmation"
+            name="delete-confirmation"
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            placeholder={CONFIRMATION_TEXT}
+          />
+        </div>
+
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <ButtonSecondary
+            type="button"
+            className="w-full sm:w-auto"
+            disabled={loading}
+            onClick={onClose}
+          >
+            Cancelar
+          </ButtonSecondary>
+          <ButtonGeneral
+            type="submit"
+            className="w-full bg-red-600 hover:bg-red-700 sm:w-auto"
+            disabled={!canDelete || loading}
+            loading={loading}
+          >
+            Eliminar cuenta
+          </ButtonGeneral>
+        </div>
+      </form>
+    </div>
+  );
+}

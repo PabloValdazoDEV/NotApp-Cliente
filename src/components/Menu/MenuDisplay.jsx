@@ -353,6 +353,7 @@ export default function MenuDisplay({
               </button>
               <button
                 type="button"
+                data-tour="menu-import"
                 onClick={onImport}
                 className="flex h-10 items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
               >

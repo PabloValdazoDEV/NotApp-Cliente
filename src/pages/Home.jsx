@@ -17,6 +17,17 @@ import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { PageSkeleton } from "../components/Skeleton/Skeleton";
 
+const getHomePlanBadge = (home) => {
+  const isPremium = home?.effective_plan && home.effective_plan !== "FREE";
+
+  return {
+    label: isPremium ? "Premium" : "Free",
+    className: isPremium
+      ? "bg-blue-50 text-blue-700 border-blue-100"
+      : "bg-gray-50 text-gray-600 border-gray-200",
+  };
+};
+
 export default function Home() {
   const user_value = useAtomValue(user);
   const navigate = useNavigate();
@@ -128,6 +139,7 @@ export default function Home() {
             <>
               {sortedHomes.map((home, index) => {
                 const isFavorite = Boolean(home.is_favorite);
+                const planBadge = getHomePlanBadge(home);
 
                 return (
                 <div
@@ -208,10 +220,15 @@ export default function Home() {
                       !home.image && "mt-40"
                     }`}
                   >
-                    <div>
-                      <h3 className="text-[#111318] text-xl font-bold leading-tight mb-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="min-w-0 break-words text-xl font-bold leading-tight text-[#111318]">
                         {home.name}
                       </h3>
+                      <span
+                        className={`shrink-0 rounded-md border px-2 py-1 text-xs font-bold ${planBadge.className}`}
+                      >
+                        {planBadge.label}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between mt-auto">
                       <div className="flex items-center gap-2 text-[#616f89] ">

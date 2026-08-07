@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { IoMdClose } from "react-icons/io";
 import {
@@ -22,6 +22,9 @@ const normalizeProductName = (value = "") =>
     .toLowerCase()
     .trim()
     .replace(/\s+/g, " ");
+
+const clampImportQuantity = (value) =>
+  Math.max(Number.parseInt(value, 10) || 1, 1);
 
 const getTextToParse = (value = "") => {
   const codeBlocks = [...value.matchAll(/```(?:text|txt|markdown|md)?\s*([\s\S]*?)```/gi)]
@@ -96,6 +99,9 @@ export default function ModalImportListText({
   const [textValue, setTextValue] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [missingItemsAction, setMissingItemsAction] = useState("skip");
+  const [includeMissingItemImages, setIncludeMissingItemImages] = useState(false);
+  const [selectedImportKeys, setSelectedImportKeys] = useState({});
+  const [quantityOverrides, setQuantityOverrides] = useState({});
 
   const { data: items, isLoading, error } = useQuery({
     queryKey: ["itemsForTextImport", hogar_id],
@@ -126,8 +132,27 @@ export default function ModalImportListText({
   }, [homeItems]);
 
   const parsedItems = useMemo(() => parseImportText(textValue), [textValue]);
+
+  useEffect(() => {
+    const validKeys = new Set(
+      parsedItems.map((item) => normalizeProductName(item.name))
+    );
+    const removeStaleKeys = (current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([key]) => validKeys.has(key))
+      );
+
+    setSelectedImportKeys(removeStaleKeys);
+    setQuantityOverrides(removeStaleKeys);
+  }, [parsedItems]);
+
   const previewItems = useMemo(() => {
     return parsedItems.map((parsedItem) => {
+      const importKey = normalizeProductName(parsedItem.name);
+      const quantity = clampImportQuantity(
+        quantityOverrides[importKey] || parsedItem.quantity
+      );
+      const selected = selectedImportKeys[importKey] ?? true;
       const matchedItem = homeItemsByName.get(normalizeProductName(parsedItem.name));
       const existingItemList = matchedItem
         ? existingItemListsByItemId.get(matchedItem.id)
@@ -139,11 +164,14 @@ export default function ModalImportListText({
         ? Math.max(Number(existingItemList.quantity) || 0, 0)
         : null;
       const targetQuantity = existingItemList
-        ? currentQuantity + parsedItem.quantity
-        : parsedItem.quantity;
+        ? currentQuantity + quantity
+        : quantity;
 
       return {
         ...parsedItem,
+        importKey,
+        quantity,
+        selected,
         item: matchedItem,
         itemList: existingItemList,
         currentQuantity,
@@ -157,12 +185,27 @@ export default function ModalImportListText({
             : "ready",
       };
     });
-  }, [existingIdsSet, existingItemListsByItemId, homeItemsByName, parsedItems]);
+  }, [
+    existingIdsSet,
+    existingItemListsByItemId,
+    homeItemsByName,
+    parsedItems,
+    quantityOverrides,
+    selectedImportKeys,
+  ]);
 
-  const readyItems = previewItems.filter((item) => item.status === "ready");
-  const updateItems = previewItems.filter((item) => item.status === "update");
-  const existingItems = previewItems.filter((item) => item.status === "existing");
-  const missingItems = previewItems.filter((item) => item.status === "missing");
+  const selectedPreviewItems = previewItems.filter((item) => item.selected);
+  const readyItems = selectedPreviewItems.filter((item) => item.status === "ready");
+  const updateItems = selectedPreviewItems.filter((item) => item.status === "update");
+  const existingItems = selectedPreviewItems.filter(
+    (item) => item.status === "existing"
+  );
+  const missingItems = selectedPreviewItems.filter(
+    (item) => item.status === "missing"
+  );
+  const selectedItemsCount = selectedPreviewItems.length;
+  const allPreviewItemsSelected =
+    previewItems.length > 0 && selectedItemsCount === previewItems.length;
   const shouldCreateMissingItems = missingItemsAction === "create";
   const missingItemsToApplyCount = shouldCreateMissingItems
     ? missingItems.length
@@ -171,11 +214,36 @@ export default function ModalImportListText({
     readyItems.length + updateItems.length + missingItemsToApplyCount;
   const canImport = itemsToApplyCount > 0 && !isLoading && !isImporting;
 
+  const togglePreviewItem = (importKey) => {
+    setSelectedImportKeys((current) => ({
+      ...current,
+      [importKey]: !(current[importKey] ?? true),
+    }));
+  };
+
+  const setAllPreviewItemsSelected = (selected) => {
+    setSelectedImportKeys((current) => {
+      const next = { ...current };
+      previewItems.forEach((item) => {
+        next[item.importKey] = selected;
+      });
+      return next;
+    });
+  };
+
+  const updatePreviewItemQuantity = (importKey, value) => {
+    setQuantityOverrides((current) => ({
+      ...current,
+      [importKey]: clampImportQuantity(value),
+    }));
+  };
+
   const onImportItems = async () => {
     if (!canImport) return;
 
     setIsImporting(true);
     const failedItems = [];
+    const importWarnings = [];
 
     for (const previewItem of readyItems) {
       const response = await addItemToList({
@@ -205,7 +273,7 @@ export default function ModalImportListText({
       const response = await createMissingItemsForList({
         hogar_id,
         list_id,
-        include_images: true,
+        include_images: includeMissingItemImages,
         items: missingItems.map((item) => ({
           name: item.name,
           quantity: item.quantity,
@@ -215,6 +283,7 @@ export default function ModalImportListText({
       if (response?.success === false) {
         failedItems.push(...missingItems.map((item) => item.name));
       } else {
+        if (response?.warning) importWarnings.push(response.warning);
         createdMissingItemsCount =
           response.item_lists_count || response.created_items_count || missingItems.length;
       }
@@ -239,6 +308,7 @@ export default function ModalImportListText({
       .join(" y ");
 
     toast.success(`Productos importados: ${importSummary}`);
+    importWarnings.forEach((warning) => toast(warning));
     onClickClosed?.();
   };
 
@@ -331,53 +401,109 @@ export default function ModalImportListText({
                           : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-white"
                       }`}
                     >
-                      Crear y añadir con foto
+                      Crear y añadir
                     </button>
                   </div>
                   {shouldCreateMissingItems && (
-                    <p className="mt-2 text-xs leading-snug text-amber-700">
-                      Se crearán como productos del hogar, se añadirán a esta lista e intentaremos buscar y subir una foto.
-                    </p>
+                    <div className="mt-2 flex flex-col gap-2">
+                      <label className="flex cursor-pointer items-start gap-2 text-xs leading-snug text-amber-800">
+                        <input
+                          type="checkbox"
+                          checked={includeMissingItemImages}
+                          onChange={(event) =>
+                            setIncludeMissingItemImages(event.target.checked)
+                          }
+                          className="mt-0.5 h-4 w-4 accent-amber-600"
+                        />
+                        <span>
+                          Buscar fotos automáticamente al crearlos. Puede tardar
+                          más y depende del límite del hogar.
+                        </span>
+                      </label>
+                      <p className="text-xs leading-snug text-amber-700">
+                        Se crearán como productos del hogar y se añadirán a esta lista.
+                      </p>
+                    </div>
                   )}
                 </div>
               )}
-              {previewItems.map((previewItem) => (
-                <article
-                  key={`${previewItem.name}-${previewItem.status}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3"
+              <div className="mb-1 flex flex-col gap-2 rounded-lg bg-gray-50 p-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-xs font-semibold text-gray-600">
+                  {selectedItemsCount} de {previewItems.length} seleccionados
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAllPreviewItemsSelected(!allPreviewItemsSelected)}
+                  className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-bold text-gray-700 transition hover:bg-gray-100"
                 >
-                  <div className="min-w-0">
-                    <h2 className="break-words text-sm font-bold text-gray-950">
-                      {previewItem.item?.name || previewItem.name}
-                    </h2>
-                    <p className="text-xs text-gray-500">
-                      Cantidad: {previewItem.quantity}
-                    </p>
-                  </div>
-                  {previewItem.status === "ready" && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-700">
-                      <MdCheckCircle /> Listo
-                    </span>
-                  )}
-                  {previewItem.status === "existing" && (
-                    <span className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700">
-                      Ya está
-                    </span>
-                  )}
-                  {previewItem.status === "update" && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-cyan-50 px-2 py-1 text-xs font-bold text-cyan-700">
-                      <MdAutorenew /> {previewItem.currentQuantity} +{" "}
-                      {previewItem.quantity} = {previewItem.targetQuantity}
-                    </span>
-                  )}
-                  {previewItem.status === "missing" && (
-                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
-                      <MdErrorOutline />{" "}
-                      {shouldCreateMissingItems ? "Crear" : "No encontrado"}
-                    </span>
-                  )}
-                </article>
-              ))}
+                  {allPreviewItemsSelected ? "No importar ninguno" : "Seleccionar todos"}
+                </button>
+              </div>
+              {previewItems.map((previewItem) => {
+                const disabledStyle = previewItem.selected ? "" : "opacity-50";
+
+                return (
+                  <article
+                    key={previewItem.importKey}
+                    className={`flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between ${disabledStyle}`}
+                  >
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={previewItem.selected}
+                        onChange={() => togglePreviewItem(previewItem.importKey)}
+                        className="mt-1 h-4 w-4 shrink-0 accent-(--color-primary)"
+                      />
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-bold text-gray-950">
+                          {previewItem.item?.name || previewItem.name}
+                        </span>
+                        {previewItem.status === "ready" && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-700">
+                            <MdCheckCircle /> Listo
+                          </span>
+                        )}
+                        {previewItem.status === "existing" && (
+                          <span className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700">
+                            Ya está
+                          </span>
+                        )}
+                        {previewItem.status === "update" && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-cyan-50 px-2 py-1 text-xs font-bold text-cyan-700">
+                            <MdAutorenew /> {previewItem.currentQuantity} +{" "}
+                            {previewItem.quantity} = {previewItem.targetQuantity}
+                          </span>
+                        )}
+                        {previewItem.status === "missing" && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
+                            <MdErrorOutline />{" "}
+                            {shouldCreateMissingItems ? "Crear" : "No encontrado"}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                    <label className="flex items-center justify-between gap-2 sm:justify-end">
+                      <span className="text-xs font-semibold text-gray-600">
+                        Cantidad
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={previewItem.quantity}
+                        onChange={(event) =>
+                          updatePreviewItemQuantity(
+                            previewItem.importKey,
+                            event.target.value
+                          )
+                        }
+                        disabled={!previewItem.selected || isImporting}
+                        className="h-9 w-20 rounded-lg border border-gray-200 bg-white px-2 text-center text-sm font-bold text-gray-950 outline-none transition focus:border-[color:var(--color-primary)] focus:ring-2 focus:ring-[color:var(--color-primary)]/20 disabled:bg-gray-100"
+                      />
+                    </label>
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
@@ -386,7 +512,12 @@ export default function ModalImportListText({
           <ButtonSecondary
             type="button"
             className="w-full sm:w-fit"
-            onClick={() => setTextValue("")}
+            onClick={() => {
+              setTextValue("");
+              setIncludeMissingItemImages(false);
+              setSelectedImportKeys({});
+              setQuantityOverrides({});
+            }}
             disabled={!textValue || isImporting}
           >
             Borrar

@@ -198,6 +198,7 @@ export default function ModalItemAdd({
               )}
               {availableItems.map((item) => {
                 const quantity = quantities[item.id] || 1;
+                const description = item.description?.trim();
                 const itemImageUrl = item.image
                   ? `https://res.cloudinary.com/${
                       import.meta.env.VITE_NAME_CLOUDINARY
@@ -230,9 +231,11 @@ export default function ModalItemAdd({
                         <h2 className="break-words text-base font-bold leading-tight text-gray-950">
                           {item.name}
                         </h2>
-                        <p className="break-words text-xs leading-snug text-gray-600">
-                          {item.description || "Sin descripción."}
-                        </p>
+                        {description && (
+                          <p className="break-words text-xs leading-snug text-gray-600">
+                            {description}
+                          </p>
+                        )}
                         {hasExtraInfo && (
                           <div className="flex min-w-0 flex-wrap gap-1.5">
                             {item.price && (
