@@ -65,6 +65,48 @@ export const getProfile = async (data) => {
     }
   };
 
+  export const createPublicHomeInvite = async (homeId) => {
+    try {
+      const response = await api.post(`/member/public-invite/create/${homeId}`);
+      return response.data;
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          error.response?.data?.message ||
+          "No se ha podido crear el enlace de invitación",
+      };
+    }
+  };
+
+  export const getPublicHomeInvite = async (token) => {
+    try {
+      const response = await api.get(`/member/public-invite/${token}`);
+      return response.data;
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          error.response?.data?.message ||
+          "El enlace de invitación no es válido o ha caducado",
+      };
+    }
+  };
+
+  export const joinPublicHomeInvite = async (token) => {
+    try {
+      const response = await api.post(`/member/public-invite/${token}/join`);
+      return response.data;
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          error.response?.data?.message ||
+          "No se ha podido unir al hogar",
+      };
+    }
+  };
+
   export const deleteMember = async (data) => {
 
     try {

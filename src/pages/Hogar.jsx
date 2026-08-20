@@ -24,9 +24,6 @@ import ModalImportItems from "../components/Modal/ModalImportItems";
 import { getPaginatedRows } from "../utils/pagination";
 import { ListSkeleton, PageSkeleton } from "../components/Skeleton/Skeleton";
 import InputGeneral from "../components/Input/InputGeneral";
-import { CATEGORY_LABELS } from "../constants/categories";
-import { SUPERMARKET_LABELS } from "../constants/supermarkets";
-import { MdContentCopy } from "react-icons/md";
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
@@ -52,103 +49,6 @@ const sortListsForHome = (lists = []) => {
 
     return bStatus.createdAt - aStatus.createdAt;
   });
-};
-
-const getPrimaryCategoryLabel = (item) => {
-  const category = item.categories?.[0] || "OTROS";
-  return CATEGORY_LABELS[category] || category;
-};
-
-const buildProductsExportPrompt = (homeName, items = []) => {
-  const sortedItems = [...items].sort((a, b) => {
-    const categoryResult = getPrimaryCategoryLabel(a).localeCompare(
-      getPrimaryCategoryLabel(b)
-    );
-
-    if (categoryResult !== 0) return categoryResult;
-    return a.name.localeCompare(b.name);
-  });
-  const groups = sortedItems.reduce((acc, item) => {
-    const categoryLabel = getPrimaryCategoryLabel(item);
-    acc[categoryLabel] = acc[categoryLabel] || [];
-    acc[categoryLabel].push(item);
-    return acc;
-  }, {});
-  const productLines = Object.entries(groups).flatMap(([category, groupItems]) => [
-    `## ${category}`,
-    ...groupItems.map((item) => {
-      const details = [
-        item.description ? `descripcion: ${item.description}` : "",
-        item.supermarket && item.supermarket !== "CUALQUIERA"
-          ? `supermercado: ${
-              SUPERMARKET_LABELS[item.supermarket] || item.supermarket
-            }`
-          : "",
-        item.price ? `precio aprox: ${item.price}` : "",
-      ].filter(Boolean);
-
-      return `- ${item.name}${details.length ? ` (${details.join("; ")})` : ""}`;
-    }),
-    "",
-  ]);
-
-  return [
-    `# Productos de NotApp - ${homeName || "Mi hogar"}`,
-    "",
-    "Quiero que me ayudes a hacer una lista de compra usando estos productos.",
-    "Usa los nombres exactos de este catálogo siempre que puedas.",
-    "",
-    "Cuando me respondas, dame primero un bloque de productos para pegar/importar en NotApp con este formato:",
-    "",
-    "```text",
-    "Nombre exacto del producto xCantidad",
-    "Otro producto x2",
-    "```",
-    "",
-    "Reglas:",
-    "- Una línea por producto.",
-    "- No añadas explicaciones antes del bloque de texto.",
-    '- Después del bloque añade exactamente esta frase: "Copia el bloque anterior, ve a una lista en NotApp y pulsa el botón Importar texto para pegarlo."',
-    "- Si necesitas un producto que no aparece en el catálogo, usa un nombre claro y corto.",
-    "- Si dudas entre dos nombres, usa el que aparezca literalmente en el catálogo.",
-    "",
-    "Catálogo disponible:",
-    "",
-    ...productLines,
-  ].join("\n");
-};
-
-const copyTextToClipboard = async (text) => {
-  if (navigator.clipboard?.writeText && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {
-      // Some installed mobile browsers expose the API but block the write.
-    }
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.top = "0";
-  textarea.style.left = "0";
-  textarea.style.width = "1px";
-  textarea.style.height = "1px";
-  textarea.style.opacity = "0";
-
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  textarea.setSelectionRange(0, textarea.value.length);
-
-  const copied = document.execCommand("copy");
-  document.body.removeChild(textarea);
-
-  if (!copied) {
-    throw new Error("Clipboard copy failed");
-  }
 };
 
 const getHomePlanBadge = (home) => {
@@ -451,21 +351,6 @@ export default function Hogar() {
       name: "",
     }));
   };
-  const onCopyProductsForChatGpt = async () => {
-    const products = dataHogar?.items || [];
-
-    if (products.length === 0) {
-      toast.error("No hay productos para copiar");
-      return;
-    }
-
-    try {
-      await copyTextToClipboard(buildProductsExportPrompt(dataHogar?.name, products));
-      toast.success("Productos copiados para ChatGPT");
-    } catch {
-      toast.error("No se ha podido copiar al portapapeles");
-    }
-  };
   const onSubmitDteleteHogar = () => {
     mutationDeleteHogar.mutate(hogar_id);
   };
@@ -753,16 +638,6 @@ export default function Hogar() {
                       }}
                     >
                       Importar productos
-                    </ButtonSecondary>
-                    <ButtonSecondary
-                      type="button"
-                      data-tour="product-chatgpt"
-                      className="rounded-full bg-white shadow-lg"
-                      onClick={onCopyProductsForChatGpt}
-                    >
-                      <span className="flex items-center justify-center gap-2">
-                        <MdContentCopy /> Copiar para ChatGPT
-                      </span>
                     </ButtonSecondary>
                   </>
                 )}

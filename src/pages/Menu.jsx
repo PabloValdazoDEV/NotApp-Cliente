@@ -157,7 +157,6 @@ export default function Menu() {
         refreshing={isFetching}
         onShare={handleShare}
         shareLoading={publicTokenQuery.isFetching && !publicMenuUrl}
-        autoResetToToday
       />
 
       {showSharePanel && publicMenuUrl && (

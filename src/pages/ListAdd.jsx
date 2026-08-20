@@ -342,7 +342,7 @@ export default function ListAdd() {
             onClick={() => setModalImportText(true)}
           >
             <span className="flex items-center justify-center gap-2">
-              <MdContentPaste /> Importar texto
+              <MdContentPaste /> Pegar lista
             </span>
           </ButtonSecondary>
           <ButtonGeneral
@@ -396,6 +396,7 @@ export default function ListAdd() {
       {modalImportText && (
         <ModalImportListText
           hogar_id={hogar_id}
+          homeName={dataHomeLists?.data?.name}
           list_id={list_id}
           existingItemIds={existingItemIds}
           existingItemLists={existingItemLists}

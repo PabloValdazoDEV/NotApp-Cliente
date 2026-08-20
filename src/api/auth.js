@@ -17,9 +17,8 @@ export const tryLogin = async (data) => {
 };
 
 export const tryRegister = async (data) => {
-  const register = import.meta.env.VITE_REGISTER
   try {
-    const response = await api.post(register, data);
+    const response = await api.post("/register", data);
 
     if (response.data.token) {
       Cookies.set("token", response.data.token, { expires: 30 });

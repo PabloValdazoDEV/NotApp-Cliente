@@ -14,13 +14,13 @@ const MEAL_LABELS = {
 };
 
 const WEEKDAY_LABELS = [
-  "Domingo",
-  "Lunes",
-  "Martes",
-  "Miércoles",
-  "Jueves",
-  "Viernes",
-  "Sábado",
+  "D",
+  "L",
+  "M",
+  "X",
+  "J",
+  "V",
+  "S",
 ];
 
 const dateToLocalIso = (date) => {
@@ -39,19 +39,15 @@ const formatDayLabel = (dateIso) => {
 
 const formatShortDate = (dateIso) => {
   const date = new Date(`${dateIso}T12:00:00`);
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "short",
-  }).format(date);
+  return `${date.getDate()}/${date.getMonth() + 1}`;
 };
 
 const formatLongDate = (dateIso) => {
   const date = new Date(`${dateIso}T12:00:00`);
-  return new Intl.DateTimeFormat("es-ES", {
+  const weekday = new Intl.DateTimeFormat("es-ES", {
     weekday: "long",
-    day: "2-digit",
-    month: "long",
   }).format(date);
+  return `${weekday} ${formatShortDate(dateIso)}`;
 };
 
 const getWeekRangeLabel = (week) => {
@@ -64,9 +60,8 @@ const getWeekRangeLabel = (week) => {
 
 const isEmptyMeal = (meal) => !meal?.title && !meal?.notes;
 
-function MealBlock({ meal, type, compact = false }) {
+function MealBlock({ meal, type }) {
   const empty = isEmptyMeal(meal);
-  const titleLineClamp = compact ? 2 : 2;
 
   return (
     <article
@@ -74,31 +69,16 @@ function MealBlock({ meal, type, compact = false }) {
         empty
           ? "border-dashed border-gray-200 bg-gray-50"
           : "border-blue-100 bg-white shadow-sm"
-      } ${
-        compact
-          ? "h-28 min-h-28 p-3 xl:min-h-28"
-          : "h-40 min-h-40 p-3 sm:p-4 xl:h-auto xl:min-h-32"
-      }`}
+      } min-h-40 p-4 sm:min-h-44 sm:p-5`}
     >
       <p className="text-xs font-black uppercase tracking-wide text-blue-600">
         {MEAL_LABELS[type]}
       </p>
-      <h3
-        className={`mt-2 shrink-0 overflow-hidden break-words font-bold leading-tight text-gray-950 ${
-          compact ? "text-base" : "text-xl sm:text-2xl xl:text-3xl"
-        }`}
-        style={{
-          display: "-webkit-box",
-          WebkitBoxOrient: "vertical",
-          WebkitLineClamp: titleLineClamp,
-        }}
-      >
+      <h3 className="mt-2 break-words font-bold leading-tight text-gray-950 sm:text-xl lg:text-2xl">
         {meal?.title || "Sin datos"}
       </h3>
       {meal?.notes && (
-        <p
-          className="mt-2 min-h-0 flex-1 overflow-y-auto break-words rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold leading-snug text-amber-800 xl:max-h-24"
-        >
+        <p className="mt-3 break-words whitespace-pre-wrap rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold leading-snug text-amber-800">
           {meal.notes}
         </p>
       )}
@@ -110,26 +90,22 @@ function DayPanel({ day, title, prominent = false }) {
   if (!day) return null;
 
   return (
-    <section
-      className="min-h-0 overflow-hidden rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4"
-    >
+    <section className="min-h-0 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:p-5">
       <div>
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
           {title}
         </p>
         <h2
           className={`mt-1 capitalize leading-tight text-gray-950 ${
-            prominent
-              ? "text-2xl font-black sm:text-3xl xl:text-4xl"
-              : "text-lg font-bold sm:text-xl"
+            prominent ? "text-2xl font-black sm:text-3xl" : "text-lg font-bold sm:text-xl"
           }`}
         >
           {formatLongDate(day.date)}
         </h2>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <MealBlock meal={day.meals.COMIDA} type="COMIDA" compact={!prominent} />
-        <MealBlock meal={day.meals.CENA} type="CENA" compact={!prominent} />
+        <MealBlock meal={day.meals.COMIDA} type="COMIDA" />
+        <MealBlock meal={day.meals.CENA} type="CENA" />
       </div>
     </section>
   );
@@ -209,7 +185,7 @@ function WeekStrip({ weeks, selectedDate, onSelectDate }) {
         >
           {weeks.map((week) => (
             <div key={week.weekStart} className="min-w-full">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
                 {week.days.map((day) => {
                   const active = day.date === selectedDate;
                   const hasData =
@@ -221,7 +197,7 @@ function WeekStrip({ weeks, selectedDate, onSelectDate }) {
                       key={day.date}
                       type="button"
                       onClick={() => onSelectDate(day.date)}
-                      className={`h-14 rounded-lg border px-2 py-2 text-left transition sm:h-16 lg:h-14 xl:h-16 ${
+                      className={`flex h-16 min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-2 text-center transition sm:h-20 ${
                         active
                           ? "border-blue-500 bg-blue-600 text-white shadow-sm"
                           : hasData
@@ -229,10 +205,10 @@ function WeekStrip({ weeks, selectedDate, onSelectDate }) {
                             : "border-gray-200 bg-gray-50 text-gray-500 hover:border-gray-300"
                       }`}
                     >
-                      <span className="block truncate text-[11px] font-black uppercase leading-tight">
+                      <span className="block text-sm font-black uppercase leading-tight sm:text-base">
                         {formatDayLabel(day.date)}
                       </span>
-                      <span className="mt-1 block text-xs font-semibold leading-tight">
+                      <span className="mt-1 block text-xs font-semibold leading-tight sm:text-sm">
                         {formatShortDate(day.date)}
                       </span>
                     </button>
@@ -276,7 +252,6 @@ export default function MenuDisplay({
   onRefresh,
   refreshing = false,
   shareLoading = false,
-  autoResetToToday = false,
 }) {
   const allDays = useMemo(
     () => weeks.flatMap((week) => week.days || []),
@@ -293,20 +268,9 @@ export default function MenuDisplay({
     setSelectedDate(initialSelectedDate);
   }, [initialSelectedDate]);
 
-  useEffect(() => {
-    if (!autoResetToToday || selectedDate === initialSelectedDate) return;
-
-    const timeoutId = window.setTimeout(() => {
-      setSelectedDate(initialSelectedDate);
-    }, 60000);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [autoResetToToday, initialSelectedDate, selectedDate]);
-
   const selectedIndex = allDays.findIndex((day) => day.date === selectedDate);
   const safeSelectedIndex = selectedIndex === -1 ? 0 : selectedIndex;
   const selectedDay = allDays[safeSelectedIndex];
-  const nextDay = allDays[safeSelectedIndex + 1] || allDays[1];
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#f5f7fb] text-gray-950 lg:h-[100dvh] lg:overflow-hidden">
@@ -364,11 +328,8 @@ export default function MenuDisplay({
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 items-start gap-3 p-3 sm:p-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(260px,300px)] lg:overflow-hidden xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
-          <DayPanel day={selectedDay} title="Día seleccionado" prominent />
-          <DayPanel day={nextDay} title="Siguiente día" />
-        </div>
+      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:min-h-0">
+        <DayPanel day={selectedDay} title="Día seleccionado" prominent />
         <WeekStrip
           weeks={weeks}
           selectedDate={selectedDay?.date}

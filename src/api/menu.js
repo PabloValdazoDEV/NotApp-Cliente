@@ -12,20 +12,6 @@ export const getHomeMenu = async (homeId) => {
   }
 };
 
-export const previewMenuImport = async (data) => {
-  try {
-    const response = await api.post("/menu/import/preview", data);
-    return response.data;
-  } catch (error) {
-    return {
-      success: false,
-      message:
-        error.response?.data?.message ||
-        "No se ha podido interpretar el menú",
-    };
-  }
-};
-
 export const importMenu = async (data) => {
   try {
     const response = await api.post("/menu/import", data);

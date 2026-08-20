@@ -39,7 +39,6 @@ export default function PublicMenu() {
       publicView
       onRefresh={() => refetch()}
       refreshing={isFetching}
-      autoResetToToday
     />
   );
 }

@@ -165,8 +165,8 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
         id: "list-import-text",
         route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
         target: "list-import-text",
-        title: "Importa texto o un menú",
-        text: "Pega una lista o ingredientes de un menú generados por ChatGPT: puedes desmarcar productos, ajustar cantidades, sumar los que ya estaban y crear los no encontrados con foto.",
+        title: "Pega una lista o usa ChatGPT",
+        text: "Pega una lista o ingredientes generados por ChatGPT. Dentro encontrarás un botón para copiar tu catálogo y pedirle una lista preparada para pegar.",
       },
     tutorialHomeId && {
       id: "products",
@@ -191,14 +191,6 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       target: "product-import",
       title: "Importa productos",
       text: "Puedes traer básicos recomendados, copiar productos de otro hogar y decidir si quieres buscar fotos automáticamente.",
-    },
-    tutorialHomeId && {
-      id: "product-chatgpt",
-      route: `/hogar/${tutorialHomeId}`,
-      section: "productos",
-      target: "product-chatgpt",
-      title: "Prepara listas con ChatGPT",
-      text: "Este botón copia tu catálogo en un prompt. ChatGPT devuelve un bloque que luego puedes pegar en Importar texto dentro de una lista.",
     },
     tutorialHomeId && {
       id: "product-images",

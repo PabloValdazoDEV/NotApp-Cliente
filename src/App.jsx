@@ -24,6 +24,7 @@ import Menu from "./pages/Menu";
 import PublicMenu from "./pages/PublicMenu";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import CookiesPolicy from "./pages/CookiesPolicy";
+import JoinHome from "./pages/JoinHome";
 import { PageSkeleton } from "./components/Skeleton/Skeleton";
 
 
@@ -47,17 +48,16 @@ function App() {
     fetchUserContext();
   }, [fetchUserContext]);
 
-  const register = import.meta.env.VITE_REGISTER;
-
   return (
     <>
       <Routes>
         <Route path="/privacidad" element={<PrivacyPolicy />} />
         <Route path="/cookies" element={<CookiesPolicy />} />
         <Route path="/menu-publico/:token" element={<PublicMenu />} />
+        <Route path="/unirse/:token" element={<JoinHome />} />
         <Route path="/login" element={<PublicRoute element={<Login />} />} />
         <Route
-          path={register}
+          path="/register"
           element={<PublicRoute element={<Register />} />}
         />
         <Route

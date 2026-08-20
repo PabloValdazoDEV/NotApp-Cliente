@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryForgotPassword, tryLogin } from "../api/auth";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import { useEffect, useState } from "react";
+import { joinPublicHomeInvite } from "../api/member";
+import toast from "react-hot-toast";
 
 export default function Login() {
   const [messageInfo, setMessageInfo] = useState("");
@@ -24,13 +26,23 @@ export default function Login() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
 
   const mutation = useMutation({
     mutationFn: tryLogin,
-    onSuccess: (reponse) => {
+    onSuccess: async (reponse) => {
       setLoadingAnimation(false);
       if (reponse.message === "Credenciales correctas" && reponse.token) {
         reset();
+        if (inviteToken) {
+          const joinResponse = await joinPublicHomeInvite(inviteToken);
+          if (joinResponse?.success === false) {
+            toast.error(joinResponse.message);
+          } else {
+            toast.success(joinResponse.message || "Te has unido al hogar");
+          }
+        }
         navigate("/");
         refetchUser();
       }
@@ -169,6 +181,15 @@ export default function Login() {
                   type="submit"
                   className="text-white"
                 />
+                <p className="text-center text-sm text-gray-600">
+                  ¿Todavía no tienes cuenta?{" "}
+                  <Link
+                    to={inviteToken ? `/register?invite=${encodeURIComponent(inviteToken)}` : "/register"}
+                    className="font-semibold text-[color:var(--color-primary)] no-underline hover:underline"
+                  >
+                    Regístrate
+                  </Link>
+                </p>
               </form>
             </div>
           ) : (

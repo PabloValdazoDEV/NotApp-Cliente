@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryRegister } from "../api/auth";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
@@ -31,6 +31,8 @@ export default function Register() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
 
   const mutation = useMutation({
     mutationFn: tryRegister,
@@ -104,7 +106,10 @@ export default function Register() {
       return;
     }
     setLoadingAnimation(true);
-    mutation.mutate(data);
+    mutation.mutate({
+      ...data,
+      ...(inviteToken ? { inviteToken } : {}),
+    });
   };
   return (
     <>
@@ -251,6 +256,15 @@ export default function Register() {
                 type="submit"
                 className="text-white"
               />
+              <p className="text-center text-sm text-gray-600">
+                ¿Ya tienes cuenta?{" "}
+                <Link
+                  to={inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : "/login"}
+                  className="font-semibold text-[color:var(--color-primary)] no-underline hover:underline"
+                >
+                  Inicia sesión
+                </Link>
+              </p>
             </form>
           </div>
         </div>
