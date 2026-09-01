@@ -95,7 +95,7 @@ export default function Profile() {
         toast.success(response.message || "Cuenta eliminada correctamente");
       }
       setModalDeleteAccount(false);
-      tryLogout();
+      tryLogout(userContext?.id);
       queryClient.clear();
       refetchUser();
       navigate("/login", { replace: true });
@@ -363,6 +363,10 @@ export default function Profile() {
       {modalDeleteAccount && (
         <ModalDeleteAccount
           loading={mutationDeleteAccount.isPending}
+          requiresPassword={
+            data?.user?.requires_password ??
+            (data?.user?.password_enabled !== false)
+          }
           onClose={() => setModalDeleteAccount(false)}
           onSubmit={(formData) => {
             mutationDeleteAccount.mutate({

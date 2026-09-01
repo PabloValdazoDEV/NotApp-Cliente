@@ -5,10 +5,17 @@ import InputGeneral from "../Input/InputGeneral";
 
 const CONFIRMATION_TEXT = "ELIMINAR";
 
-export default function ModalDeleteAccount({ loading, onClose, onSubmit }) {
+export default function ModalDeleteAccount({
+  loading,
+  onClose,
+  onSubmit,
+  requiresPassword = true,
+}) {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const canDelete = password.trim() && confirmation === CONFIRMATION_TEXT;
+  const canDelete =
+    (!requiresPassword || password.trim()) &&
+    confirmation === CONFIRMATION_TEXT;
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -38,20 +45,27 @@ export default function ModalDeleteAccount({ loading, onClose, onSubmit }) {
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <label className="text-sm font-bold text-gray-800" htmlFor="password">
-            Contraseña
-          </label>
-          <InputGeneral
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Tu contraseña"
-          />
-        </div>
+        {requiresPassword ? (
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-bold text-gray-800" htmlFor="password">
+              Contraseña
+            </label>
+            <InputGeneral
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Tu contraseña"
+            />
+          </div>
+        ) : (
+          <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+            Esta cuenta usa Google y no tiene una contraseña local. Solo
+            necesitas confirmar la eliminación.
+          </p>
+        )}
 
         <div className="flex flex-col gap-2">
           <label

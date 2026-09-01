@@ -27,6 +27,8 @@ import InputGeneral from "../components/Input/InputGeneral";
 import { CATEGORY_LABELS } from "../constants/categories";
 import { SUPERMARKET_LABELS } from "../constants/supermarkets";
 import { MdContentCopy } from "react-icons/md";
+import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
+import useOnlineStatus from "../hooks/useOnlineStatus";
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
@@ -168,6 +170,13 @@ export default function Hogar() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hogar_id } = useParams();
   const userContext = useAtomValue(user);
+  const isOnline = useOnlineStatus();
+
+  const requireOnline = (message = "Esta acción necesita conexión a internet") => {
+    if (isOnline) return true;
+    toast.error(message);
+    return false;
+  };
 
   // UseStates
   const [elementParams, setElementParams] = useState({
@@ -226,8 +235,19 @@ export default function Hogar() {
     error,
   } = useQuery({
     queryKey: ["getHome", hogar_id],
-    queryFn: () => {
-      return getHome(hogar_id);
+    initialData: () =>
+      readOfflineCache(userContext?.id, `home:${hogar_id}`) || undefined,
+    queryFn: async () => {
+      const response = await getHome(hogar_id);
+
+      if (response && response.success !== false && response.id) {
+        writeOfflineCache(userContext?.id, `home:${hogar_id}`, response);
+        return response;
+      }
+
+      return (
+        readOfflineCache(userContext?.id, `home:${hogar_id}`) || response
+      );
     },
   });
 
@@ -354,7 +374,8 @@ export default function Hogar() {
     mutationFn: (params) => filterParamsItems({ ...params, id_home: hogar_id }),
     onSuccess: (data) => {
       if (data.success === false) {
-        toast.error(data.message);
+        if (navigator.onLine) toast.error(data.message);
+        return;
       }
       queryClient.invalidateQueries();
     },
@@ -369,7 +390,8 @@ export default function Hogar() {
     mutationFn: (params) => filterParamsList({ ...params, id_home: hogar_id }),
     onSuccess: (data) => {
       if (data.success === false) {
-        toast.error(data.message);
+        if (navigator.onLine) toast.error(data.message);
+        return;
       }
       queryClient.invalidateQueries();
     },
@@ -473,12 +495,37 @@ export default function Hogar() {
   if (isLoading) {
     return <PageSkeleton />;
   }
-  if (error) {
-    navigate(-1);
+  if (error || !dataHogar || dataHogar.success === false) {
+    return (
+      <div className="flex min-h-48 flex-col items-center justify-center gap-3 text-center">
+        <p>
+          {navigator.onLine
+            ? "No se ha podido cargar el hogar."
+            : "Este hogar todavía no tiene una copia guardada en el dispositivo."}
+        </p>
+        <ButtonSecondary onClick={() => navigate("/home")}>
+          Volver a mis hogares
+        </ButtonSecondary>
+      </div>
+    );
   }
 
-  const itemRows = getPaginatedRows(dataParamsMutateItem);
-  const listRows = getPaginatedRows(dataParamsMutateList);
+  const itemRowsFromServer = getPaginatedRows(dataParamsMutateItem);
+  const listRowsFromServer = getPaginatedRows(dataParamsMutateList);
+  const useCachedHomeRows =
+    !navigator.onLine ||
+    dataParamsMutateItem === undefined ||
+    dataParamsMutateItem?.success === false;
+  const useCachedListRows =
+    !navigator.onLine ||
+    dataParamsMutateList === undefined ||
+    dataParamsMutateList?.success === false;
+  const itemRows = useCachedHomeRows
+    ? dataHogar?.items || []
+    : itemRowsFromServer;
+  const listRows = useCachedListRows
+    ? dataHogar?.lists || []
+    : listRowsFromServer;
   const homePlanBadge = getHomePlanBadge(dataHogar);
   const otherMembers =
     dataHogar?.members?.filter((member) => member.user_id !== userContext.id) ||
@@ -552,7 +599,7 @@ export default function Hogar() {
                 </h1>
                 <div className="flex items-center gap-2 mt-1">
                   <p className="text-[#616f89] text-sm font-medium flex flex-row gap-2 items-center">
-                    <FaUserGroup /> {dataHogar?.members.length} miembros
+                    <FaUserGroup /> {dataHogar?.members?.length || 0} miembros
                   </p>
                   <span
                     className={`rounded-md border px-2 py-0.5 text-xs font-bold ${homePlanBadge.className}`}
@@ -567,15 +614,31 @@ export default function Hogar() {
                     <ButtonSecondary
                       className="rounded-lg "
                       children="Editar hogar"
+                      disabled={!isOnline}
+                      title={
+                        isOnline
+                          ? "Editar hogar"
+                          : "Editar el hogar necesita conexión a internet"
+                      }
                       onClick={() => {
-                        setModalEditHogar(true);
+                        if (requireOnline("Editar el hogar necesita conexión a internet")) {
+                          setModalEditHogar(true);
+                        }
                       }}
                     />
                     <ButtonSecondary
                       className="text-red-500"
                       children="Eliminar hogar"
+                      disabled={!isOnline}
+                      title={
+                        isOnline
+                          ? "Eliminar hogar"
+                          : "Eliminar el hogar necesita conexión a internet"
+                      }
                       onClick={() => {
-                        setModalDeleteHogar(true);
+                        if (requireOnline("Eliminar el hogar necesita conexión a internet")) {
+                          setModalDeleteHogar(true);
+                        }
                       }}
                     />
                   </>
@@ -585,15 +648,31 @@ export default function Hogar() {
                     <ButtonSecondary
                       // className="rounded-lg border border-[#dbdfe6]"
                       children="Editar hogar"
+                      disabled={!isOnline}
+                      title={
+                        isOnline
+                          ? "Editar hogar"
+                          : "Editar el hogar necesita conexión a internet"
+                      }
                       onClick={() => {
-                        setModalEditHogar(true);
+                        if (requireOnline("Editar el hogar necesita conexión a internet")) {
+                          setModalEditHogar(true);
+                        }
                       }}
                     />
                     <ButtonSecondary
                       className="text-red-500"
                       children="Salir del hogar"
+                      disabled={!isOnline}
+                      title={
+                        isOnline
+                          ? "Salir del hogar"
+                          : "Salir del hogar necesita conexión a internet"
+                      }
                       onClick={() => {
-                        setModalMember(true);
+                        if (requireOnline("Salir del hogar necesita conexión a internet")) {
+                          setModalMember(true);
+                        }
                       }}
                     />
                   </>
@@ -602,8 +681,16 @@ export default function Hogar() {
                   <ButtonSecondary
                     className="text-red-500 "
                     children="Salir del hogar"
+                    disabled={!isOnline}
+                    title={
+                      isOnline
+                        ? "Salir del hogar"
+                        : "Salir del hogar necesita conexión a internet"
+                    }
                     onClick={() => {
-                      setModalMember(true);
+                      if (requireOnline("Salir del hogar necesita conexión a internet")) {
+                        setModalMember(true);
+                      }
                     }}
                   />
                 )}
@@ -748,8 +835,16 @@ export default function Hogar() {
                     <ButtonSecondary
                       data-tour="product-import"
                       className="rounded-full bg-white shadow-lg"
+                      disabled={!isOnline}
+                      title={
+                        isOnline
+                          ? "Importar productos"
+                          : "Importar productos necesita conexión a internet"
+                      }
                       onClick={() => {
-                        setModalImportItems(true);
+                        if (requireOnline("Importar productos necesita conexión a internet")) {
+                          setModalImportItems(true);
+                        }
                       }}
                     >
                       Importar productos
@@ -769,8 +864,16 @@ export default function Hogar() {
                 <ButtonGeneral
                   data-tour="product-create"
                   className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
+                  disabled={!isOnline}
+                  title={
+                    isOnline
+                      ? "Crear producto"
+                      : "Crear productos necesita conexión a internet"
+                  }
                   onClick={() => {
-                    setModalCreateItem(true);
+                    if (requireOnline("Crear productos necesita conexión a internet")) {
+                      setModalCreateItem(true);
+                    }
                   }}
                   children={
                     <>
@@ -858,8 +961,16 @@ export default function Hogar() {
               <ButtonGeneral
                 data-tour="list-create"
                 className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
+                disabled={!isOnline}
+                title={
+                  isOnline
+                    ? "Crear lista"
+                    : "Crear listas necesita conexión a internet"
+                }
                 onClick={() => {
-                  setModalCreateList(true);
+                  if (requireOnline("Crear listas necesita conexión a internet")) {
+                    setModalCreateList(true);
+                  }
                 }}
                 children={
                   <>

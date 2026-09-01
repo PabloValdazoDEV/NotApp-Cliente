@@ -16,6 +16,7 @@ import CardMember from "../components/Cards/CardMember";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import InputGeneral from "../components/Input/InputGeneral";
 import { MAX_HOME_MEMBERS } from "../constants/home";
+import useOnlineStatus from "../hooks/useOnlineStatus";
 
 const getPendingInvitationRows = (response, dataHogar) => {
   if (Array.isArray(response)) return response;
@@ -53,6 +54,7 @@ export default function HogarMembers({dataHogar}) {
   const queryClient = useQueryClient();
   const { hogar_id } = useParams();
   const userContext = useAtomValue(user);
+  const isOnline = useOnlineStatus();
 
 
   const [modalMember, setModalMember] = useState(false);
@@ -113,6 +115,11 @@ export default function HogarMembers({dataHogar}) {
   });
 
   const onSubmitInviteHogar = (data) => {
+    if (!isOnline) {
+      toast.error("Invitar miembros necesita conexión a internet");
+      return;
+    }
+
     if (hasReachedMemberLimit) {
       toast.error(`Un hogar puede tener como máximo ${MAX_HOME_MEMBERS} miembros`);
       return;
@@ -185,6 +192,7 @@ export default function HogarMembers({dataHogar}) {
                           </div>
                           <ButtonSecondary
                             loading={mutationCancelInvitation.isPending}
+                            disabled={!isOnline}
                             className="h-9 px-3 text-red-600 hover:bg-red-50"
                             onClick={() => {
                               mutationCancelInvitation.mutate(invitation.id);
@@ -223,7 +231,7 @@ export default function HogarMembers({dataHogar}) {
                   <ButtonSecondary
                     type="submit"
                     children="Invitar"
-                    disabled={hasReachedMemberLimit}
+                    disabled={hasReachedMemberLimit || !isOnline}
                     loading={mutationInivteHogar.isPending}
                     className="border border-slate-300 h-12"
                   />
@@ -241,6 +249,11 @@ export default function HogarMembers({dataHogar}) {
                 setModalMember(false);
               }}
               onClickRed={() => {
+                if (!isOnline) {
+                  toast.error("Salir del hogar necesita conexión a internet");
+                  return;
+                }
+
                 const myMember = dataHogar.members.filter(
                   (member) => member.user_id === userContext.id
                 );

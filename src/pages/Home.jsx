@@ -16,6 +16,8 @@ import ModalCreateHogar from "../components/Modal/ModalCreateHogar";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { PageSkeleton } from "../components/Skeleton/Skeleton";
+import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
+import useOnlineStatus from "../hooks/useOnlineStatus";
 
 const getHomePlanBadge = (home) => {
   const isPremium = home?.effective_plan && home.effective_plan !== "FREE";
@@ -32,13 +34,22 @@ export default function Home() {
   const user_value = useAtomValue(user);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isOnline = useOnlineStatus();
   const [viewModalCreateHogar, setViewModalCreateHogar] = useState(false);
   import.meta.env.VITE_NAME_CLOUDINARY;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["homes", user_value.id],
-    queryFn: () => {
-      return getAllHomesUser(user_value.id);
+    initialData: () => readOfflineCache(user_value.id, "homes") || undefined,
+    queryFn: async () => {
+      const response = await getAllHomesUser(user_value.id);
+
+      if (Array.isArray(response)) {
+        writeOfflineCache(user_value.id, "homes", response);
+        return response;
+      }
+
+      return readOfflineCache(user_value.id, "homes") || response;
     },
   });
   // console.log(data);
@@ -116,8 +127,18 @@ export default function Home() {
               data-tour="home-create"
               className="flex items-center justify-center gap-2 rounded-lg h-10 px-5 bg-(--color-primary) text-white text-sm font-bold leading-normal transition-colors shadow-sm hover:shadow-md"
               onClick={() => {
+                if (!isOnline) {
+                  toast.error("Crear hogares necesita conexión a internet");
+                  return;
+                }
                 setViewModalCreateHogar(true);
               }}
+              disabled={!isOnline}
+              title={
+                isOnline
+                  ? "Crear hogar"
+                  : "Crear hogares necesita conexión a internet"
+              }
             >
               <svg
                 className="w-6 h-6"
@@ -155,6 +176,12 @@ export default function Home() {
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
+                        if (!isOnline) {
+                          toast.error(
+                            "Cambiar favoritos necesita conexión a internet"
+                          );
+                          return;
+                        }
                         mutationFavoriteHome.mutate({
                           homeId: home.id,
                           isFavorite,
@@ -163,11 +190,11 @@ export default function Home() {
                       className={`absolute left-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-lg shadow-sm backdrop-blur-sm transition hover:scale-105 ${
                         isFavorite ? "text-yellow-500" : "text-gray-400"
                       } ${
-                        mutationFavoriteHome.isPending
+                        mutationFavoriteHome.isPending || !isOnline
                           ? "pointer-events-none opacity-70"
                           : ""
                       }`}
-                      disabled={mutationFavoriteHome.isPending}
+                      disabled={mutationFavoriteHome.isPending || !isOnline}
                       title={
                         isFavorite
                           ? "Quitar de favoritos"
@@ -260,8 +287,18 @@ export default function Home() {
           <button
             className="group flex flex-col items-center justify-center min-h-[300px] bg-transparent border-2 border-dashed border-gray-300  rounded-xl hover:border-(--color-primary) over:bg-(--color-primary)/5 transition-all cursor-pointer gap-4"
             onClick={() => {
+              if (!isOnline) {
+                toast.error("Crear hogares necesita conexión a internet");
+                return;
+              }
               setViewModalCreateHogar(true);
             }}
+            disabled={!isOnline}
+            title={
+              isOnline
+                ? "Crear otro hogar"
+                : "Crear hogares necesita conexión a internet"
+            }
           >
             <div className="size-14 rounded-full bg-gray-100  flex items-center justify-center text-gray-400 group-hover:bg-white group-hover:text-(--color-primary) transition-colors shadow-sm">
               <span className="material-symbols-outlined text-3xl">
@@ -275,6 +312,7 @@ export default function Home() {
         </div>
         {viewModalCreateHogar && (
           <ModalCreateHogar
+            isOnline={isOnline}
             clickClose={() => {
               setViewModalCreateHogar(false);
             }}

@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import OnboardingTour from "./Onboarding/OnboardingTour";
+import OfflineBanner from "./OfflineBanner";
 
 export default function Layout() {
   const location = useLocation();
@@ -29,6 +30,7 @@ export default function Layout() {
     <div className="min-h-screen flex flex-col bg-[color:var(--color-background)] text-[color:var(--color-text)] transition-colors">
       <OnboardingTour />
       {!isFullscreenMenu && <Navbar />}
+      <OfflineBanner />
       {isFullscreenMenu ? (
         <Outlet />
       ) : (

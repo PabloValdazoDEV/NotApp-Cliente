@@ -129,6 +129,13 @@ npm run preview
 Sirve localmente la build generada.
 
 ```bash
+npm test
+```
+
+Ejecuta los tests automatizados de la lógica offline con el test runner
+incluido en Node.js.
+
+```bash
 npm run lint
 ```
 
@@ -152,6 +159,74 @@ Ejecuta ESLint para revisar el código.
 - Los componentes reutilizables están separados por tipo: botones, tarjetas, inputs, modales, skeletons y onboarding.
 - La app está preparada como PWA para poder añadirse a la pantalla de inicio.
 - Las peticiones tienen timeout para evitar loaders infinitos si la conexión tarda demasiado.
+- La caché offline se separa por usuario y se limpia al cerrar sesión.
+- La pantalla de compra conserva cambios pendientes y los sincroniza al recuperar la conexión.
+
+## Google Sign-In
+
+El botón de Google se muestra cuando existe `VITE_GOOGLE_WEB_CLIENT_ID` en el
+entorno de compilación. La credencial se envía al backend, que la verifica y
+devuelve el JWT habitual de NotApp.
+
+El registro normal solicita una sola contraseña y después lleva a una pantalla
+para introducir el código de seis cifras enviado por email. El código caduca
+según `REGISTRATION_CODE_EXPIRES_MINUTES` del servidor, entre 15 y 30 minutos,
+y se puede reenviar si es necesario.
+
+En una invitación, el botón aparece también en `/register-special?token=...`.
+El token de invitación se envía junto con la credencial de Google para que el
+servidor pueda asociar la invitación aunque el email de Google sea distinto al
+email al que se envió el mensaje. Si ya hay una sesión abierta, la página
+permite vincular la invitación a esa cuenta.
+
+## Variables De Entorno Para Cada Entorno
+
+Usa `.env.example` como plantilla y crea un `.env` local. Para staging y
+producción deben existir archivos de entorno separados en el proveedor de
+hosting, sin subir secretos al repositorio.
+
+La web de staging debe apuntar a una API y una base de datos de staging. Nunca
+se deben ejecutar pruebas destructivas contra la base de datos de producción.
+
+`VITE_GOOGLE_WEB_CLIENT_ID` se incorpora durante `npm run build`, por lo que
+cambiarlo en hosting o cambiar los orígenes autorizados de Google requiere
+generar y desplegar una nueva build web. Las aplicaciones iOS y Android que se
+añadan más adelante tendrán sus propios client IDs nativos, pero enviarán el
+ID token al mismo endpoint del backend.
+
+## Aplicación iOS Y Android Con Capacitor
+
+La aplicación comparte el mismo frontend React, pero se empaqueta como una
+aplicación nativa mediante Capacitor. La configuración provisional usa el
+identificador `es.pablovaldazo.notapp`; debe mantenerse fijo antes de publicar
+en las tiendas.
+
+Para actualizar los proyectos nativos después de cambiar el frontend:
+
+```bash
+npm run mobile:build
+```
+
+Para probar en el emulador contra una API HTTP local, usa temporalmente:
+
+```bash
+npm run mobile:build:local
+```
+
+Este modo permite tráfico HTTP sin cifrar únicamente para la build local. En
+staging y producción la API debe usar HTTPS y se debe utilizar
+`npm run mobile:build`.
+
+Para abrir cada plataforma:
+
+```bash
+npm run mobile:ios
+npm run mobile:android
+```
+
+El proyecto Android ya está generado en `android/`. El proyecto iOS requiere
+tener Xcode completo y CocoaPods instalados en el equipo antes de ejecutar
+`npx cap add ios`.
 
 ## Estado Del Proyecto
 

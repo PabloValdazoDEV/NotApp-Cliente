@@ -15,7 +15,7 @@ import ImageSourceInputs from "../Input/ImageSourceInputs";
 import StarterProductsPicker from "../Input/StarterProductsPicker";
 import { STARTER_PRODUCTS } from "../../constants/starterProducts";
 
-export default function ModalCreateHogar({ clickClose }) {
+export default function ModalCreateHogar({ clickClose, isOnline = navigator.onLine }) {
   const userData = useAtomValue(user);
   const queryClient = useQueryClient();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
@@ -52,6 +52,11 @@ export default function ModalCreateHogar({ clickClose }) {
 
   const onSubmit = (data) => {
     if (loadingAnimation) return;
+
+    if (!isOnline) {
+      toast.error("Crear hogares necesita conexión a internet");
+      return;
+    }
 
     const formData = {
       user_id: userData.id,
@@ -178,7 +183,17 @@ export default function ModalCreateHogar({ clickClose }) {
               clickClose();
             }}
           />
-          <ButtonGeneral children="Crear hogar" type="submit" loading={loadingAnimation} />
+          <ButtonGeneral
+            children="Crear hogar"
+            type="submit"
+            loading={loadingAnimation}
+            disabled={!isOnline}
+            title={
+              isOnline
+                ? "Crear hogar"
+                : "Crear hogares necesita conexión a internet"
+            }
+          />
         </div>
         {/* </div> */}
       </form>

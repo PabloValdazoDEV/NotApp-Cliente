@@ -12,10 +12,12 @@ import toast from "react-hot-toast";
 import ImageSourceInputs from "../components/Input/ImageSourceInputs";
 import StarterProductsPicker from "../components/Input/StarterProductsPicker";
 import { STARTER_PRODUCTS } from "../constants/starterProducts";
+import useOnlineStatus from "../hooks/useOnlineStatus";
 
 export default function CreateHogar() {
   const userData = useAtomValue(user);
   const navegate = useNavigate();
+  const isOnline = useOnlineStatus();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [useStarterProducts, setUseStarterProducts] = useState(false);
   const [importStarterImages, setImportStarterImages] = useState(false);
@@ -49,6 +51,11 @@ export default function CreateHogar() {
 
   const onSubmit = (data) => {
     if (loadingAnimation) return;
+
+    if (!isOnline) {
+      toast.error("Crear hogares necesita conexión a internet");
+      return;
+    }
 
     const formData = {
       user_id: userData.id,
@@ -119,6 +126,12 @@ export default function CreateHogar() {
           type="submit"
           children={"Crear hogar"}
           className="text-white"
+          disabled={!isOnline}
+          title={
+            isOnline
+              ? "Crear hogar"
+              : "Crear hogares necesita conexión a internet"
+          }
         />
       </form>
     </>

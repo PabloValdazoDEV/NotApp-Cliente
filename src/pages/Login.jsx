@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { tryForgotPassword, tryLogin } from "../api/auth";
-import { useNavigate } from "react-router";
+import { tryForgotPassword, tryGoogleLogin, tryLogin } from "../api/auth";
+import { Link, useNavigate } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
+import GoogleSignInButton from "../components/Auth/GoogleSignInButton";
 import { useEffect, useState } from "react";
 
 export default function Login() {
@@ -24,6 +25,7 @@ export default function Login() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
+  const registerPath = import.meta.env.VITE_REGISTER || "/register";
 
   const mutation = useMutation({
     mutationFn: tryLogin,
@@ -38,6 +40,22 @@ export default function Login() {
       if (reponse.message !== "Server error") {
         setMessageInfo(reponse.message);
       }
+    },
+    onSettled: () => {
+      setLoadingAnimation(false);
+    },
+  });
+  const mutationGoogle = useMutation({
+    mutationFn: tryGoogleLogin,
+    onSuccess: (response) => {
+      setLoadingAnimation(false);
+      if (response.token) {
+        reset();
+        navigate("/");
+        refetchUser();
+        return;
+      }
+      setMessageInfo(response.message);
     },
     onSettled: () => {
       setLoadingAnimation(false);
@@ -70,6 +88,17 @@ export default function Login() {
     if (loadingAnimation) return;
     setLoadingAnimation(true);
     mutationForgotPassword.mutate(data);
+  };
+
+  const onGoogleCredential = (credential) => {
+    if (!credential) {
+      setMessageInfo("No se pudo completar el login con Google");
+      return;
+    }
+    if (loadingAnimation) return;
+    setMessageInfo("");
+    setLoadingAnimation(true);
+    mutationGoogle.mutate({ credential });
   };
 
   const password = watch("password");
@@ -170,6 +199,21 @@ export default function Login() {
                   className="text-white"
                 />
               </form>
+              {Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && (
+                <div className="mt-6 flex flex-col items-center gap-3">
+                  <span className="text-sm text-gray-500">o continúa con</span>
+                  <GoogleSignInButton
+                    onCredential={onGoogleCredential}
+                    disabled={loadingAnimation}
+                  />
+                </div>
+              )}
+              <p className="mt-6 text-center text-sm text-gray-500">
+                ¿No tienes una cuenta?{" "}
+                <Link to={registerPath} className="font-semibold">
+                  Regístrate
+                </Link>
+              </p>
             </div>
           ) : (
             <div className="w-full">

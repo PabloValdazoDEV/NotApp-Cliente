@@ -18,53 +18,42 @@ import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import ModalItem from "../components/Modal/ModalItem";
 import { MdOutlineAddShoppingCart, MdRefresh } from "react-icons/md";
+import { useAtomValue } from "jotai";
+import { user } from "../store/userAtom";
+import {
+  readOfflineCache,
+  writeOfflineCache,
+} from "../utils/offlineStorage";
+import {
+  applyPendingActionsToItems,
+  createMutationId,
+  getPurchasedState,
+  ITEM_STATUSES,
+} from "../utils/offlineShopping";
 
-const PENDING_ACTIONS_KEY = "notapp:listdo:pending-actions";
 const SOCKET_DOWN_REFRESH_MS = 6000;
 const BACKGROUND_REFRESH_MS = 30000;
-const ITEM_STATUSES = {
-  PENDING: "PENDING",
-  FOUND: "FOUND",
-  NOT_FOUND: "NOT_FOUND",
+
+const readPendingActions = (userId) => {
+  const cachedActions = readOfflineCache(userId, "pending-actions");
+  return Array.isArray(cachedActions) ? cachedActions : [];
 };
 
-const getItemsCacheKey = (listId) => `notapp:listdo:items:${listId}`;
-
-const readPendingActions = () => {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_ACTIONS_KEY)) || [];
-  } catch {
-    return [];
-  }
-};
-
-const savePendingActionsForList = (listId, actions) => {
-  const otherActions = readPendingActions().filter(
+const savePendingActionsForList = (userId, listId, actions) => {
+  const otherActions = readPendingActions(userId).filter(
     (action) => action.list_id !== listId
   );
 
-  localStorage.setItem(
-    PENDING_ACTIONS_KEY,
-    JSON.stringify([...otherActions, ...actions])
-  );
+  writeOfflineCache(userId, "pending-actions", [...otherActions, ...actions]);
 };
 
-const readCachedItems = (listId) => {
-  try {
-    return JSON.parse(localStorage.getItem(getItemsCacheKey(listId))) || [];
-  } catch {
-    return [];
-  }
+const readCachedItems = (userId, listId) => {
+  const cachedItems = readOfflineCache(userId, `list-items:${listId}`);
+  return Array.isArray(cachedItems) ? cachedItems : [];
 };
 
-const saveCachedItems = (listId, items) => {
-  localStorage.setItem(getItemsCacheKey(listId), JSON.stringify(items));
-};
-
-const createMutationId = () => {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-};
+const saveCachedItems = (userId, listId, items) =>
+  writeOfflineCache(userId, `list-items:${listId}`, items);
 
 const upsertItemList = (items, itemList) => {
   const exists = items.some((item) => item.id === itemList.id);
@@ -102,59 +91,16 @@ const sortItemsForShopping = (items, sortMode) =>
     return sortMode === "asc" ? result : -result;
   });
 
-const getPurchasedState = (purchasedQuantity, quantity, statusOverride) => {
-  if (purchasedQuantity >= quantity) {
-    return {
-      status: ITEM_STATUSES.FOUND,
-      check_take: true,
-    };
-  }
-
-  if (statusOverride === ITEM_STATUSES.NOT_FOUND) {
-    return {
-      status: ITEM_STATUSES.NOT_FOUND,
-      check_take: false,
-    };
-  }
-
-  return {
-    status: ITEM_STATUSES.PENDING,
-    check_take: false,
-  };
-};
-
-const applyPendingActionsToItems = (serverItems, pendingActions) => {
-  if (!Array.isArray(serverItems) || pendingActions.length === 0) {
-    return serverItems;
-  }
-
-  const actionsByItemId = new Map(
-    pendingActions.map((action) => [action.item_list_id, action])
-  );
-
-  return serverItems.map((item) => {
-    const pendingAction = actionsByItemId.get(item.id);
-    if (!pendingAction) return item;
-
-    const status =
-      pendingAction.status ||
-      (pendingAction.check_take ? ITEM_STATUSES.FOUND : ITEM_STATUSES.PENDING);
-
-    return {
-      ...item,
-      status,
-      purchased_quantity: pendingAction.purchased_quantity,
-      check_take: status === ITEM_STATUSES.FOUND,
-    };
-  });
-};
-
 export default function ListDo() {
   const { hogar_id, list_id } = useParams();
   const navigate = useNavigate();
+  const userContext = useAtomValue(user);
+  const offlineUserId = userContext?.id;
   const pendingActionsRef = useRef([]);
   const lastServerSyncAtRef = useRef(0);
-  const [items, setItems] = useState(() => readCachedItems(list_id));
+  const [items, setItems] = useState(() =>
+    readCachedItems(offlineUserId, list_id)
+  );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [socketConnected, setSocketConnected] = useState(false);
   const [search, setSearch] = useState("");
@@ -165,8 +111,19 @@ export default function ListDo() {
   const [modalCreateItem, setModalCreateItem] = useState(false);
   const [itemToEdit, setItemToEdit] = useState(null);
   const [pendingActions, setPendingActions] = useState(() =>
-    readPendingActions().filter((action) => action.list_id === list_id)
+    readPendingActions(offlineUserId).filter(
+      (action) => action.list_id === list_id
+    )
   );
+
+  useEffect(() => {
+    setItems(readCachedItems(offlineUserId, list_id));
+    setPendingActions(
+      readPendingActions(offlineUserId).filter(
+        (action) => action.list_id === list_id
+      )
+    );
+  }, [list_id, offlineUserId]);
 
   const {
     data: dataList,
@@ -176,8 +133,20 @@ export default function ListDo() {
     refetch,
   } = useQuery({
     queryKey: ["getList", list_id],
-    queryFn: () => {
-      return getList({ hogar_id, list_id });
+    initialData: () => {
+      const cachedItems = readCachedItems(offlineUserId, list_id);
+      return cachedItems.length > 0 ? cachedItems : undefined;
+    },
+    queryFn: async () => {
+      if (!navigator.onLine) {
+        return readCachedItems(offlineUserId, list_id);
+      }
+
+      const response = await getList({ hogar_id, list_id });
+
+      if (Array.isArray(response)) return response;
+
+      return readCachedItems(offlineUserId, list_id) || response;
     },
   });
 
@@ -234,12 +203,12 @@ export default function ListDo() {
   );
 
   useEffect(() => {
-    saveCachedItems(list_id, items);
-  }, [items, list_id]);
+    saveCachedItems(offlineUserId, list_id, items);
+  }, [items, list_id, offlineUserId]);
 
   useEffect(() => {
-    savePendingActionsForList(list_id, pendingActions);
-  }, [list_id, pendingActions]);
+    savePendingActionsForList(offlineUserId, list_id, pendingActions);
+  }, [list_id, offlineUserId, pendingActions]);
 
   useEffect(() => {
     const updateOnline = () => setIsOnline(navigator.onLine);
@@ -501,6 +470,24 @@ export default function ListDo() {
     );
   };
 
+  const handleEditProduct = (product) => {
+    if (!isOnline) {
+      toast.error("Editar productos necesita conexión a internet");
+      return;
+    }
+
+    setItemToEdit(product);
+  };
+
+  const handleOpenCreateItem = () => {
+    if (!isOnline) {
+      toast.error("Añadir productos necesita conexión a internet");
+      return;
+    }
+
+    setModalCreateItem(true);
+  };
+
   const filteredItems = useMemo(() => {
     const searchNormalized = search.trim().toLowerCase();
 
@@ -548,7 +535,7 @@ export default function ListDo() {
         onStatusChange={handleStatusChange}
         onPurchasedQuantityChange={handlePurchasedQuantityChange}
         onItemUpdated={handleItemUpdated}
-        onEdit={(product) => setItemToEdit(product)}
+        onEdit={handleEditProduct}
       />
     ));
 
@@ -603,7 +590,13 @@ export default function ListDo() {
               data-tour="shopping-add-product"
               type="button"
               className="flex items-center justify-center gap-2"
-              onClick={() => setModalCreateItem(true)}
+              onClick={handleOpenCreateItem}
+              disabled={!isOnline}
+              title={
+                isOnline
+                  ? "Añadir producto"
+                  : "Añadir productos necesita conexión a internet"
+              }
             >
               <MdOutlineAddShoppingCart className="text-xl" />
               Añadir producto

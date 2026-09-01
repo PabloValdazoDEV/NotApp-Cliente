@@ -70,7 +70,16 @@ export default function ModalItemAdd({
   });
 
   const mutationAddItem = useMutation({
-    mutationFn: addItemToList,
+    mutationFn: async (data) => {
+      if (!navigator.onLine) {
+        return {
+          success: false,
+          message: "Añadir productos necesita conexión a internet",
+        };
+      }
+
+      return addItemToList(data);
+    },
     onSuccess: (data, variables) => {
       if (data.success === false) {
         toast.error(data.message);

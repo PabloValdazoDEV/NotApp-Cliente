@@ -27,12 +27,14 @@ export default function CookiesPolicy() {
             mantener la sesion iniciada. Tiene una duracion aproximada de 30 dias.
           </li>
           <li>
-            <strong>localStorage notapp:listdo:pending-actions:</strong> guarda
-            cambios pendientes en listas de compra cuando no hay conexion.
+            <strong>Almacenamiento local por usuario:</strong> guarda una copia
+            de hogares y listas para poder verlas mientras se recupera la
+            conexion.
           </li>
           <li>
-            <strong>localStorage notapp:listdo:items:</strong> guarda una copia
-            local de la lista para poder verla mientras se recupera la conexion.
+            <strong>Cambios pendientes:</strong> guarda temporalmente las
+            actualizaciones de compra hechas sin conexion hasta poder
+            sincronizarlas con el servidor.
           </li>
         </ul>
       </section>

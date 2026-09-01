@@ -17,6 +17,7 @@ import HogarV1 from "./pages/HogarAntiguo";
 import "./global.css";
 import CreateHogar from "./pages/CreateHogar";
 import RegisterSpecial from "./pages/RegisterSpecial";
+import VerifyRegistration from "./pages/VerifyRegistration";
 import Profile from "./pages/Profile";
 import ListDo from "./pages/ListDo";
 import ListAdd from "./pages/ListAdd";
@@ -27,10 +28,10 @@ import CookiesPolicy from "./pages/CookiesPolicy";
 import { PageSkeleton } from "./components/Skeleton/Skeleton";
 
 
-const PublicRoute = ({ element }) => {
+const PublicRoute = ({ element, allowAuthenticated = false }) => {
   const { isAuth, loading } = useUserAuth();
   if (loading) return <PageSkeleton />;
-  if (isAuth) return <Navigate to="/home" />;
+  if (isAuth && !allowAuthenticated) return <Navigate to="/home" />;
   return element;
 };
 const PrivateRoute = ({ element }) => {
@@ -66,7 +67,13 @@ function App() {
         />
         <Route
           path="/register-special"
-          element={<PublicRoute element={<RegisterSpecial />} />}
+          element={
+            <PublicRoute element={<RegisterSpecial />} allowAuthenticated />
+          }
+        />
+        <Route
+          path="/verify-registration"
+          element={<PublicRoute element={<VerifyRegistration />} />}
         />
         <Route path="/" element={<PrivateRoute element={<Layout />} />}>
           <Route index element={<Home />} />

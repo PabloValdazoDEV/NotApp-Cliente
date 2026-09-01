@@ -58,7 +58,7 @@ export default function Navbar() {
             </Link>
             <button
               onClick={() => {
-                tryLogout();
+                tryLogout(userContext?.id);
                 navigate("/login");
                 fetchUserContext();
               }}
@@ -139,7 +139,7 @@ export default function Navbar() {
               </Link>
               <button
                 onClick={() => {
-                  tryLogout();
+                  tryLogout(userContext?.id);
                   navigate("/login");
                   fetchUserContext();
                 }}

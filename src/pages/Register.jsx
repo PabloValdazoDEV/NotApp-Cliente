@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { tryRegister } from "../api/auth";
-import { useNavigate } from "react-router";
+import { tryGoogleLogin, tryRegister } from "../api/auth";
+import { Link, useNavigate } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
+import GoogleSignInButton from "../components/Auth/GoogleSignInButton";
 import { useEffect, useState } from "react";
 
 export default function Register() {
@@ -13,8 +14,6 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [validation, setValidation] = useState({
-    emailConfirm: false,
-    passwordConfirm: false,
     pass7: false,
     passAZ: false,
     passN: false,
@@ -27,27 +26,48 @@ export default function Register() {
     reset,
     formState: { errors },
     watch,
-    setValue,
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
+  const loginPath = "/login";
 
   const mutation = useMutation({
     mutationFn: tryRegister,
     onSuccess: (reponse) => {
       setLoadingAnimation(false);
-      if (
-        reponse.message === "Usuario registrado correctamente" &&
-        reponse.token
-      ) {
+      if (reponse.token) {
         reset();
         navigate("/");
         refetchUser();
+        return;
       }
 
-      if (reponse.message !== "Server error") {
-        setMessageInfo(reponse.message);
+      if (reponse.message === "Código de verificación enviado") {
+        navigate(
+          `/verify-registration?email=${encodeURIComponent(
+            reponse.email
+          )}`
+        );
+        return;
       }
+
+      setMessageInfo(reponse.message);
+    },
+    onSettled: () => {
+      setLoadingAnimation(false);
+    },
+  });
+  const mutationGoogle = useMutation({
+    mutationFn: tryGoogleLogin,
+    onSuccess: (response) => {
+      setLoadingAnimation(false);
+      if (response.token) {
+        reset();
+        navigate("/");
+        refetchUser();
+        return;
+      }
+      setMessageInfo(response.message);
     },
     onSettled: () => {
       setLoadingAnimation(false);
@@ -55,15 +75,8 @@ export default function Register() {
   });
 
   const password = watch("password");
-  const passwordConfirm = watch("passwordConfirm");
-  const email = watch("email");
-  const emailConfirm = watch("emailConfirm");
 
   useEffect(() => {
-    if (password) {
-      setValue("password", password.trim());
-      setValue("passwordConfirm", passwordConfirm.trim());
-    }
     const pass7 = /^.{7,}$/;
     const passAZ = /(?=.*[A-Z])/;
     const passN = /(?=.*\d)/;
@@ -75,36 +88,24 @@ export default function Register() {
       passAZ: passAZ.test(password),
       passN: passN.test(password),
       passC: passC.test(password),
-      passwordConfirm: password === passwordConfirm,
     }));
-  }, [password, passwordConfirm]);
-
-  useEffect(() => {
-    setValidation((prev) => ({
-      ...prev,
-      emailConfirm: email === emailConfirm,
-    }));
-  }, [email, emailConfirm]);
+  }, [password]);
 
   const onSubmit = (data) => {
     if (loadingAnimation) return;
-
-    if (!validation.emailConfirm && !validation.passwordConfirm) {
-      setMessageInfo("El email no es el mismo, la contraseña no es la misma");
-      return;
-    }
-
-    if (!validation.emailConfirm) {
-      setMessageInfo("El email no es el mismo");
-      return;
-    }
-
-    if (!validation.passwordConfirm) {
-      setMessageInfo("La contraseña no es la misma");
-      return;
-    }
     setLoadingAnimation(true);
     mutation.mutate(data);
+  };
+
+  const onGoogleCredential = (credential) => {
+    if (!credential) {
+      setMessageInfo("No se pudo completar el registro con Google");
+      return;
+    }
+    if (loadingAnimation) return;
+    setMessageInfo("");
+    setLoadingAnimation(true);
+    mutationGoogle.mutate({ credential });
   };
   return (
     <>
@@ -144,21 +145,6 @@ export default function Register() {
                   {...register("email", { required: true })}
                 />
                 {errors.email && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Confirmación de Email"
-                  type="email"
-                  id="emailConfirm"
-                  name="emailConfirm"
-                  autoComplete="new-email"
-                  {...register("emailConfirm", { required: true })}
-                />
-                {errors.emailConfirm && (
                   <p className="text-red-500 text-xs absolute top-[-18px] left-0">
                     Campo obligatorio
                   </p>
@@ -224,27 +210,6 @@ export default function Register() {
                   </li>
                 </ul>
               </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Confirmación de Contraseña"
-                  type="password"
-                  id="passwordConfirm"
-                  name="passwordConfirm"
-                  autoComplete="new-password"
-                  {...register("passwordConfirm", {
-                    required: true,
-                    pattern: {
-                      value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                    },
-                  })}
-                />
-                {errors.passwordConfirm?.type === "required" && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-
               <ButtonGeneral
                 loading={loadingAnimation}
                 children={"Registrar"}
@@ -252,6 +217,21 @@ export default function Register() {
                 className="text-white"
               />
             </form>
+            {Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && (
+              <div className="mt-6 flex flex-col items-center gap-3">
+                <span className="text-sm text-gray-500">o continúa con</span>
+                <GoogleSignInButton
+                  onCredential={onGoogleCredential}
+                  disabled={loadingAnimation}
+                />
+              </div>
+            )}
+            <p className="mt-6 text-center text-sm text-gray-500">
+              ¿Ya tienes una cuenta?{" "}
+              <Link to={loginPath} className="font-semibold">
+                Inicia sesión
+              </Link>
+            </p>
           </div>
         </div>
       </div>

@@ -1,11 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { tryCheckToken, tryRegisterSpecial } from "../api/auth";
+import {
+  tryCheckToken,
+  tryClaimInvitation,
+  tryGoogleLogin,
+  tryRegisterSpecial,
+} from "../api/auth";
 import { useNavigate, useSearchParams } from "react-router";
-import { useSetAtom } from "jotai";
-import { fetchUser } from "../store/userAtom";
+import { useAtomValue, useSetAtom } from "jotai";
+import { fetchUser, user } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
+import GoogleSignInButton from "../components/Auth/GoogleSignInButton";
 import { useEffect, useState } from "react";
 
 export default function RegisterSpecial() {
@@ -14,8 +20,6 @@ export default function RegisterSpecial() {
   const [loadingAnimation, setLoadingAnimation] = useState(false);
   const [invitedEmail, setInvitedEmail] = useState("");
   const [validation, setValidation] = useState({
-    emailConfirm: false,
-    passwordConfirm: false,
     pass7: false,
     passAZ: false,
     passN: false,
@@ -32,6 +36,7 @@ export default function RegisterSpecial() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
+  const userContext = useAtomValue(user);
 
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
@@ -40,18 +45,54 @@ export default function RegisterSpecial() {
     mutationFn: tryRegisterSpecial,
     onSuccess: (response) => {
       setLoadingAnimation(false);
-      if (
-        response.message === "Usuario registrado correctamente" &&
-        response.token
-      ) {
+      if (response.token) {
         reset();
         navigate("/");
         refetchUser();
+        return;
       }
 
-      if (response.message !== "Server error") {
-        setMessageInfo(response.message);
+      if (response.message === "Código de verificación enviado") {
+        navigate(
+          `/verify-registration?email=${encodeURIComponent(
+            response.email
+          )}&inviteToken=${encodeURIComponent(token)}`
+        );
+        return;
       }
+
+      setMessageInfo(response.message);
+    },
+    onSettled: () => {
+      setLoadingAnimation(false);
+    },
+  });
+  const mutationGoogle = useMutation({
+    mutationFn: tryGoogleLogin,
+    onSuccess: (response) => {
+      setLoadingAnimation(false);
+      if (response.token) {
+        reset();
+        navigate("/");
+        refetchUser();
+        return;
+      }
+      setMessageInfo(response.message);
+    },
+    onSettled: () => {
+      setLoadingAnimation(false);
+    },
+  });
+  const mutationClaim = useMutation({
+    mutationFn: tryClaimInvitation,
+    onSuccess: (response) => {
+      setLoadingAnimation(false);
+      if (response.success) {
+        navigate("/");
+        refetchUser();
+        return;
+      }
+      setMessageInfo(response.message);
     },
     onSettled: () => {
       setLoadingAnimation(false);
@@ -70,11 +111,6 @@ export default function RegisterSpecial() {
       if (response.email) {
         setInvitedEmail(response.email);
         setValue("email", response.email, { shouldValidate: true });
-        setValue("emailConfirm", response.email, { shouldValidate: true });
-        setValidation((prev) => ({
-          ...prev,
-          emailConfirm: true,
-        }));
       }
     },
   });
@@ -88,15 +124,8 @@ export default function RegisterSpecial() {
   }, []);
 
   const password = watch("password");
-  const passwordConfirm = watch("passwordConfirm");
-  const email = watch("email");
-  const emailConfirm = watch("emailConfirm");
 
   useEffect(() => {
-    if (password) {
-      setValue("password", password.trim());
-      setValue("passwordConfirm", passwordConfirm.trim());
-    }
     const pass7 = /^.{7,}$/;
     const passAZ = /(?=.*[A-Z])/;
     const passN = /(?=.*\d)/;
@@ -108,36 +137,31 @@ export default function RegisterSpecial() {
       passAZ: passAZ.test(password),
       passN: passN.test(password),
       passC: passC.test(password),
-      passwordConfirm: password === passwordConfirm,
     }));
-  }, [password, passwordConfirm]);
-
-  useEffect(() => {
-    setValidation((prev) => ({
-      ...prev,
-      emailConfirm: email === emailConfirm,
-    }));
-  }, [email, emailConfirm]);
+  }, [password]);
 
   const onSubmit = (data) => {
     if (loadingAnimation) return;
-
-    if (!validation.emailConfirm && !validation.passwordConfirm) {
-      setMessageInfo("El email no es el mismo, la contraseña no es la misma");
-      return;
-    }
-
-    if (!validation.emailConfirm) {
-      setMessageInfo("El email no es el mismo");
-      return;
-    }
-
-    if (!validation.passwordConfirm) {
-      setMessageInfo("La contraseña no es la misma");
-      return;
-    }
     setLoadingAnimation(true);
     mutation.mutate({ ...data, token: token });
+  };
+
+  const onGoogleCredential = (credential) => {
+    if (!credential) {
+      setMessageInfo("No se pudo completar el registro con Google");
+      return;
+    }
+    if (loadingAnimation) return;
+    setMessageInfo("");
+    setLoadingAnimation(true);
+    mutationGoogle.mutate({ credential, inviteToken: token });
+  };
+
+  const onClaimInvitation = () => {
+    if (!token || loadingAnimation) return;
+    setMessageInfo("");
+    setLoadingAnimation(true);
+    mutationClaim.mutate(token);
   };
   return (
     <>
@@ -145,10 +169,32 @@ export default function RegisterSpecial() {
         <div className="flex flex-grow container w-auto gap-8 items-center">
           <div className="w-full">
             <h2 className="text-2xl font-bold mb-6 text-center">Registro</h2>
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              className="space-y-6 flex flex-col justify-center"
-            >
+            {userContext ? (
+              <div className="space-y-5 text-center">
+                <p>
+                  Ya tienes una sesión iniciada como {userContext.email}.
+                </p>
+                {messageInfo && (
+                  <div className="text-center bg-red-400 px-4 py-2 rounded-md">
+                    <p className="text-white font-medium">{messageInfo}</p>
+                  </div>
+                )}
+                <ButtonGeneral
+                  loading={loadingAnimation}
+                  onClick={onClaimInvitation}
+                  children="Vincular invitación a esta cuenta"
+                  className="text-white w-full"
+                />
+                <p className="text-xs text-gray-500">
+                  Si esta no es la cuenta correcta, cierra sesión y vuelve a
+                  abrir el enlace de invitación.
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSubmit(onSubmit)}
+                className="space-y-6 flex flex-col justify-center"
+              >
               {messageInfo && (
                 <div className={`text-center bg-red-400 px-4 py-2 rounded-md`}>
                   <p className=" text-white font-medium ">{messageInfo}</p>
@@ -179,23 +225,6 @@ export default function RegisterSpecial() {
                   className={invitedEmail ? "bg-gray-100 text-gray-500" : ""}
                 />
                 {errors.email && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Confirmación de Email"
-                  type="email"
-                  id="emailConfirm"
-                  name="emailConfirm"
-                  autoComplete="new-email"
-                  {...register("emailConfirm", { required: true })}
-                  readOnly={Boolean(invitedEmail)}
-                  className={invitedEmail ? "bg-gray-100 text-gray-500" : ""}
-                />
-                {errors.emailConfirm && (
                   <p className="text-red-500 text-xs absolute top-[-18px] left-0">
                     Campo obligatorio
                   </p>
@@ -261,34 +290,29 @@ export default function RegisterSpecial() {
                   </li>
                 </ul>
               </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Confirmación de Contraseña"
-                  type="password"
-                  id="passwordConfirm"
-                  name="passwordConfirm"
-                  autoComplete="new-password"
-                  {...register("passwordConfirm", {
-                    required: true,
-                    pattern: {
-                      value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                    },
-                  })}
-                />
-                {errors.passwordConfirm?.type === "required" && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-
               <ButtonGeneral
                 loading={loadingAnimation}
                 children={"Registrar"}
                 type="submit"
                 className="text-white"
               />
-            </form>
+              </form>
+            )}
+            {!userContext && Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && (
+              <div className="mt-6 flex flex-col items-center gap-3">
+                <span className="text-sm text-gray-500">
+                  O acepta la invitación con
+                </span>
+                <GoogleSignInButton
+                  onCredential={onGoogleCredential}
+                  disabled={loadingAnimation}
+                />
+                <p className="text-xs text-center text-gray-500">
+                  Si el correo de Google es diferente al de la invitación, el
+                  enlace de invitación autoriza a asociar ambas cuentas.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
