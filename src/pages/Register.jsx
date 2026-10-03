@@ -6,7 +6,7 @@ import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryGoogleLogin, tryRegister } from "../api/auth";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
@@ -34,7 +34,9 @@ export default function Register() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
-  const loginPath = "/login";
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
+  const loginPath = inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : "/login";
 
   const mutation = useMutation({
     mutationFn: tryRegister,
@@ -51,7 +53,7 @@ export default function Register() {
         navigate(
           `/verify-registration?email=${encodeURIComponent(
             reponse.email
-          )}`
+          )}${inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : ""}`
         );
         return;
       }
@@ -101,7 +103,10 @@ export default function Register() {
   const onSubmit = (data) => {
     if (loadingAnimation) return;
     setLoadingAnimation(true);
-    mutation.mutate(data);
+    mutation.mutate({
+      ...data,
+      ...(inviteToken ? { inviteToken } : {}),
+    });
   };
 
   const onGoogleCredential = (credential) => {
@@ -112,7 +117,7 @@ export default function Register() {
     if (loadingAnimation) return;
     setMessageInfo("");
     setLoadingAnimation(true);
-    mutationGoogle.mutate({ credential });
+    mutationGoogle.mutate({ credential, ...(inviteToken ? { inviteToken } : {}) });
   };
   return (
     <AuthLayout title="Crea tu cuenta" subtitle="Organiza la compra y compártela con tu hogar." footer={<p>¿Ya tienes una cuenta? <Link to={loginPath}>Iniciar sesión</Link></p>}>

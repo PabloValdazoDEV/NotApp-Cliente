@@ -5,6 +5,7 @@ import { IoMdClose } from "react-icons/io";
 import {
   MdAutorenew,
   MdCheckCircle,
+  MdContentCopy,
   MdErrorOutline,
   MdInfoOutline,
 } from "react-icons/md";
@@ -17,6 +18,8 @@ import { ListSkeleton } from "../Skeleton/Skeleton";
 import { createMutationId } from "../../utils/offlineShopping";
 import { getPendingShoppingItems, getPendingShoppingProductIds } from "../../utils/shoppingCompletion";
 import { getPaginatedRows } from "../../utils/pagination";
+import { copyTextToClipboard } from "../../utils/clipboard";
+import { buildProductsExportPrompt } from "../../utils/chatgpt";
 
 const normalizeProductName = (value = "") =>
   value
@@ -93,6 +96,7 @@ const parseImportText = (value = "") => {
 
 export default function ModalImportListText({
   hogar_id,
+  homeName,
   list_id,
   existingItemIds = [],
   existingItemLists = [],
@@ -334,12 +338,26 @@ export default function ModalImportListText({
     onClickClosed?.();
   };
 
+  const onCopyCatalogForChatGpt = async () => {
+    if (homeItems.length === 0) {
+      toast.error("Este hogar todavía no tiene productos para copiar");
+      return;
+    }
+
+    try {
+      await copyTextToClipboard(buildProductsExportPrompt(homeName, homeItems));
+      toast.success("Catálogo copiado para ChatGPT");
+    } catch {
+      toast.error("No se ha podido copiar el catálogo");
+    }
+  };
+
   return (
-    <ModalFrame title="Importar texto" onClose={onClickClosed} busy={isImporting} mode="legacy">
+    <ModalFrame title="Pegar lista de compra" onClose={onClickClosed} busy={isImporting} mode="legacy">
       <div className="relative flex max-h-[90vh] w-full max-w-[680px] flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
           <h1 className="text-xl font-semibold tracking-tight text-gray-900">
-            Importar texto
+            Pegar lista de compra
           </h1>
           <button
             type="button"
@@ -351,6 +369,24 @@ export default function ModalImportListText({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+          <div className="mb-3 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-blue-900">
+                ¿Quieres preparar la lista con ChatGPT?
+              </p>
+              <p className="mt-1 text-xs leading-snug text-blue-700">
+                Copia tus productos para que ChatGPT te devuelva una lista preparada para pegar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCopyCatalogForChatGpt}
+              disabled={isLoading || homeItems.length === 0}
+              className="flex shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <MdContentCopy /> Copiar catálogo
+            </button>
+          </div>
           <textarea
             value={textValue}
             disabled={isImporting}

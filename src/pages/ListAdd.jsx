@@ -316,7 +316,7 @@ export default function ListAdd() {
       </div>
 
       <div className="notapp-preparation-actions-bar">
-        <ButtonSecondary type="button" data-tour="list-import-text" onClick={() => setModalImportText(true)}><span className="flex items-center gap-2"><MdContentPaste aria-hidden="true" /> Importar texto</span></ButtonSecondary>
+        <ButtonSecondary type="button" data-tour="list-import-text" onClick={() => setModalImportText(true)}><span className="flex items-center gap-2"><MdContentPaste aria-hidden="true" /> Pegar lista</span></ButtonSecondary>
         <ButtonGeneral data-tour="list-add-product" type="button" onClick={() => setModalCreateItem(true)}><span className="flex items-center gap-2"><MdAdd aria-hidden="true" /> Añadir producto</span></ButtonGeneral>
       </div>
 
@@ -343,6 +343,7 @@ export default function ListAdd() {
       {modalImportText && (
         <ModalImportListText
           hogar_id={hogar_id}
+          homeName={dataHomeLists?.data?.name}
           list_id={list_id}
           existingItemIds={existingItemIds}
           existingItemLists={existingItemLists}

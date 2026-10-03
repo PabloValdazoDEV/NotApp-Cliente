@@ -43,6 +43,12 @@
 .notapp-member-invite-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid #e2e8f1;padding-top:17px;margin-top:12px}
 .notapp-member-invite-actions>button{font-size:12px}
 .notapp-member-invite-actions>button[type=submit]{border-color:#2563eb;background:#2563eb;color:#fff}
+.notapp-members-heading-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.notapp-members-heading-actions>button{font-size:11px;display:flex;align-items:center;justify-content:center;gap:5px}
+.notapp-member-share-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.notapp-member-share-links>a{display:flex;align-items:center;gap:5px;flex:1;justify-content:center;border:1px solid #d9e4f5;border-radius:8px;padding:10px 8px;color:#365b9d;font-size:11px;text-decoration:none;background:#edf3ff}
+.notapp-member-share-actions{border-top:0;padding-top:0;margin-top:0}
+@media(max-width:650px){.notapp-members-heading{align-items:flex-start;flex-wrap:wrap}.notapp-members-heading-actions{width:100%}.notapp-members-heading-actions>button{flex:1}}
 @media(max-width:750px){.notapp-members-layout{grid-template-columns:1fr}.notapp-members-info{display:none}.notapp-members-mobile-capacity{display:block;margin-top:18px;padding-top:12px;border-top:1px solid #e2e8f1}}
 @media(max-width:650px){.notapp-members-heading h2{font-size:17px}.notapp-members-heading p{font-size:10px}.notapp-members-list-title{padding:16px 15px}.notapp-member-row{padding:17px 14px;gap:10px}.notapp-member-row>img{height:36px;width:36px}.notapp-member-copy>p{font-size:12px}.notapp-member-copy>small{font-size:9px}.notapp-member-row>button{font-size:10px;padding:10px 11px}.notapp-members-pending{padding:19px}.notapp-members-pending h3{font-size:15px}.notapp-members-pending li{flex-direction:column;align-items:flex-start;gap:12px}}
 @media(max-width:350px){.notapp-members-heading{align-items:flex-start}.notapp-member-row{padding:16px 11px;gap:8px}.notapp-member-row>img{height:32px;width:32px}.notapp-member-copy>p{font-size:11px}.notapp-member-row>button{padding:10px 9px}}

@@ -19,9 +19,7 @@ export const previewMenuImport = async (data) => {
   } catch (error) {
     return {
       success: false,
-      message:
-        error.response?.data?.message ||
-        "No se ha podido interpretar el menú",
+      message: error.response?.data?.message || "No se ha podido interpretar el menú",
     };
   }
 };

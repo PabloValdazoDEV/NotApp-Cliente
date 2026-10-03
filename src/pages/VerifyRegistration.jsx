@@ -16,7 +16,8 @@ import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 export default function VerifyRegistration() {
   const [searchParams] = useSearchParams();
   const email = searchParams.get("email") || "";
-  const inviteToken = searchParams.get("inviteToken") || undefined;
+  const publicInviteToken = searchParams.get("invite") || undefined;
+  const inviteToken = searchParams.get("inviteToken") || publicInviteToken;
   const [code, setCode] = useState("");
   const [messageInfo, setMessageInfo] = useState("");
   const [expiresInMinutes, setExpiresInMinutes] = useState(15);
@@ -78,7 +79,7 @@ export default function VerifyRegistration() {
       </form>
       <div className="notapp-auth-actions">
         <button type="button" onClick={onResend} disabled={mutationResend.isPending}>{mutationResend.isPending ? "Enviando…" : "Reenviar código"}</button>
-        <Link to={inviteToken ? `/register-special?token=${encodeURIComponent(inviteToken)}` : (import.meta.env.VITE_REGISTER || "/register")}>Volver al registro</Link>
+        <Link to={publicInviteToken ? `/register?invite=${encodeURIComponent(publicInviteToken)}` : inviteToken ? `/register-special?token=${encodeURIComponent(inviteToken)}` : (import.meta.env.VITE_REGISTER || "/register")}>Volver al registro</Link>
       </div>
     </AuthLayout>
   );

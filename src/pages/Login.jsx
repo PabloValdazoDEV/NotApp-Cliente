@@ -5,13 +5,15 @@ import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryForgotPassword, tryGoogleLogin, tryLogin } from "../api/auth";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useSetAtom } from "jotai";
 import { fetchUser } from "../store/userAtom";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import GoogleSignInButton from "../components/Auth/GoogleSignInButton";
 import { useEffect, useState } from "react";
+import { joinPublicHomeInvite } from "../api/member";
+import toast from "react-hot-toast";
 
 export default function Login() {
   const [messageInfo, setMessageInfo] = useState("");
@@ -29,14 +31,24 @@ export default function Login() {
   } = useForm();
   const navigate = useNavigate();
   const refetchUser = useSetAtom(fetchUser);
-  const registerPath = import.meta.env.VITE_REGISTER || "/register";
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
+  const registerPath = inviteToken ? `/register?invite=${encodeURIComponent(inviteToken)}` : (import.meta.env.VITE_REGISTER || "/register");
 
   const mutation = useMutation({
     mutationFn: tryLogin,
-    onSuccess: (reponse) => {
+    onSuccess: async (reponse) => {
       setLoadingAnimation(false);
       if (reponse.message === "Credenciales correctas" && reponse.token) {
         reset();
+        if (inviteToken) {
+          const joinResponse = await joinPublicHomeInvite(inviteToken);
+          if (joinResponse?.success === false) {
+            toast.error(joinResponse.message);
+          } else {
+            toast.success(joinResponse.message || "Te has unido al hogar");
+          }
+        }
         navigate("/");
         refetchUser();
       }
@@ -105,7 +117,7 @@ export default function Login() {
     if (loadingAnimation) return;
     setMessageInfo("");
     setLoadingAnimation(true);
-    mutationGoogle.mutate({ credential });
+    mutationGoogle.mutate({ credential, ...(inviteToken ? { inviteToken } : {}) });
   };
 
   const password = watch("password");
