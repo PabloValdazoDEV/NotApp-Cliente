@@ -2,6 +2,7 @@ import { FaMagnifyingGlass } from "react-icons/fa6";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import InputGeneral from "./InputGeneral";
 import { VscClearAll } from "react-icons/vsc";
+import ButtonSecondary from "../Buttons/ButtonSecondary";
 
 export default function InputForm({
   submitPrimary,
@@ -23,15 +24,17 @@ export default function InputForm({
         name={id}
         {...rest}
       />
-      <ButtonGeneral
+      <ButtonSecondary
         onClick={submitSecondary}
-        className="bg-amber-600 hover:bg-amber-700 h-12"
-        children={<VscClearAll className="text-xl text-white" />}
+        aria-label="Limpiar búsqueda"
+        className="h-12 px-3"
+        children={<VscClearAll className="text-xl" aria-hidden="true" />}
       />
       <ButtonGeneral
         type="submit"
         className="h-12"
-        children={<FaMagnifyingGlass className="text-xl text-white" />}
+        ariaLabel="Buscar"
+        children={<FaMagnifyingGlass className="text-xl text-white" aria-hidden="true" />}
       />
     </form>
   );

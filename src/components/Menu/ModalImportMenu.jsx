@@ -1,93 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { IoMdClose } from "react-icons/io";
 import { MdContentCopy, MdVisibility } from "react-icons/md";
 import { importMenu, previewMenuImport } from "../../api/menu";
 import { copyTextToClipboard } from "../../utils/clipboard";
+import ModalFrame from "../Modal/ModalFrame";
+import useOnlineStatus from "../../hooks/useOnlineStatus";
+import "./Menu.css";
+import { buildMenuPrompt, buildMenuSample, getMadridTodayIso, getMenuWeekStartIso, getMenuWeekStarts, readMenuPeriod, setMenuPeriod } from "../../utils/menuText";
 
 const MEAL_LABELS = {
   COMIDA: "Comida",
   CENA: "Cena",
-};
-
-const dateToLocalIso = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const getCurrentWeekStartIso = () => {
-  const date = new Date();
-  const day = date.getDay() || 7;
-  date.setDate(date.getDate() - day + 1);
-  return dateToLocalIso(date);
-};
-
-const buildMenuPrompt = (homeName) => {
-  const currentWeekStart = getCurrentWeekStartIso();
-
-  return [
-    `Quiero crear un menú semanal para ${homeName || "mi hogar"} en NotApp.`,
-    "",
-    "Respóndeme solo con un bloque de texto para copiar y pegar en NotApp.",
-    "No añadas explicaciones antes ni después.",
-    "",
-    "Formato para reemplazar una semana completa:",
-    "```text",
-    `SEMANA: ${currentWeekStart}`,
-    "",
-    "LUNES",
-    "COMIDA: Nombre del plato",
-    "NOTAS COMIDA: Nota opcional",
-    "CENA: Nombre del plato",
-    "NOTAS CENA: Nota opcional",
-    "",
-    "MARTES",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "",
-    "MIERCOLES",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "",
-    "JUEVES",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "",
-    "VIERNES",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "",
-    "SABADO",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "",
-    "DOMINGO",
-    "COMIDA:",
-    "NOTAS COMIDA:",
-    "CENA:",
-    "NOTAS CENA:",
-    "```",
-    "",
-    "Reglas:",
-    "- Usa SEMANA: YYYY-MM-DD para una semana completa.",
-    "- Usa DIA: YYYY-MM-DD si quiero reemplazar solo un día.",
-    "- No escribas más de una semana cada vez.",
-    "- Si no hay plato, deja el campo vacío o escribe No hay datos.",
-    "- Solo usa COMIDA, NOTAS COMIDA, CENA y NOTAS CENA.",
-  ].join("\n");
 };
 
 const formatDate = (dateIso) =>
@@ -98,195 +22,89 @@ const formatDate = (dateIso) =>
   }).format(new Date(`${dateIso}T12:00:00`));
 
 function PreviewDay({ day }) {
-  return (
-    <article className="rounded-lg border border-gray-200 bg-white p-3">
-      <h3 className="capitalize text-sm font-black text-gray-950">
-        {formatDate(day.date)}
-      </h3>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        {["COMIDA", "CENA"].map((type) => {
-          const meal = day.meals[type];
-          return (
-            <div key={type} className="rounded-md bg-gray-50 p-2">
-              <p className="text-xs font-black uppercase text-blue-600">
-                {MEAL_LABELS[type]}
-              </p>
-              <p className="mt-1 break-words text-sm font-bold text-gray-900">
-                {meal.title || "Sin datos"}
-              </p>
-              {meal.notes && (
-                <p className="mt-1 break-words text-xs font-semibold text-amber-700">
-                  {meal.notes}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </article>
-  );
+  return <article className="ux-menu-preview-day"><h4>{formatDate(day.date)}</h4><div className="ux-menu-preview-meals">{["COMIDA", "CENA"].map((type) => { const meal = day.meals?.[type]; return <div key={type}><b>{MEAL_LABELS[type]}</b><p>{meal?.title || "Sin planificar"}</p>{meal?.notes && <small>{meal.notes}</small>}</div>; })}</div></article>;
 }
 
-export default function ModalImportMenu({
-  homeId,
-  homeName,
-  onClose,
-  onImported,
-}) {
+export default function ModalImportMenu({ homeId, homeName, weeks = [], onClose, onImported }) {
+  const isOnline = useOnlineStatus();
+  const weekStarts = useMemo(() => getMenuWeekStarts(weeks), [weeks]);
+  const firstDate = weekStarts[0];
+  const lastDate = weeks.flatMap((week) => week.days || []).at(-1)?.date || new Date(new Date(`${firstDate}T12:00:00Z`).getTime() + 27 * 86400000).toISOString().slice(0, 10);
+  const [mode, setMode] = useState("week");
+  const [weekDate, setWeekDate] = useState(firstDate);
+  const [dayDate, setDayDate] = useState(() => getMadridTodayIso());
+  const targetDate = mode === "week" ? weekDate : dayDate;
   const [text, setText] = useState("");
+  const textRef = useRef("");
   const [preview, setPreview] = useState(null);
-  const prompt = useMemo(() => buildMenuPrompt(homeName), [homeName]);
+  const [showPromptFallback, setShowPromptFallback] = useState(false);
+  const prompt = useMemo(() => buildMenuPrompt(homeName, mode, targetDate), [homeName, mode, targetDate]);
+  const validPreview = preview?.text === text && preview?.homeId === homeId && preview?.mode === mode && preview?.date === targetDate ? preview.parsed : null;
+  const updateText = (value) => {
+    textRef.current = value;
+    setText(value);
+    setPreview(null);
+    const period = readMenuPeriod(value);
+    if (period) { setMode(period.mode); if (period.mode === "week") setWeekDate(period.date); else setDayDate(period.date); }
+  };
+  const changePeriod = (nextMode, date) => {
+    setMode(nextMode);
+    if (nextMode === "week") setWeekDate(date); else setDayDate(date);
+    updateText(setMenuPeriod(textRef.current, nextMode, date));
+  };
 
   const previewMutation = useMutation({
     mutationFn: previewMenuImport,
-    onSuccess: (response) => {
-      if (response?.success === false) {
-        toast.error(response.message);
-        setPreview(null);
-        return;
-      }
-
-      setPreview(response.parsedMenu);
+    onSuccess: (response, variables) => {
+      if (variables.text !== textRef.current || variables.home_id !== homeId) return;
+      if (response?.success === false) { toast.error(response.message); setPreview(null); return; }
+      const parsed = response.parsedMenu;
+      const date = parsed.mode === "week" ? parsed.weekStart : parsed.affectedDays?.[0];
+      setMode(parsed.mode);
+      if (parsed.mode === "week") setWeekDate(date); else setDayDate(date);
+      setPreview({ parsed, text: variables.text, homeId: variables.home_id, mode: parsed.mode, date });
     },
+    onError: () => toast.error("No se ha podido previsualizar el menú. El texto se conserva."),
   });
-
   const importMutation = useMutation({
     mutationFn: importMenu,
     onSuccess: (response) => {
-      if (response?.success === false) {
-        toast.error(response.message);
-        return;
-      }
-
+      if (response?.success === false) { toast.error(response.message); return; }
       toast.success(response.message || "Menú importado correctamente");
-      onImported?.();
+      onImported?.(response);
       onClose?.();
     },
+    onError: () => toast.error("No se ha podido guardar el menú. Inténtalo de nuevo."),
   });
-
+  const requireOnline = () => {
+    if (isOnline && navigator.onLine) return true;
+    toast.error("Importar el menú necesita conexión a internet");
+    return false;
+  };
   const onCopyPrompt = async () => {
-    try {
-      await copyTextToClipboard(prompt);
-      toast.success("Prompt copiado para ChatGPT");
-    } catch {
-      toast.error("No se ha podido copiar");
-    }
+    try { await copyTextToClipboard(prompt); toast.success("Estructura copiada para ChatGPT"); }
+    catch { setShowPromptFallback(true); toast.error("Selecciona la estructura para copiarla"); }
   };
-
   const onPreview = () => {
-    if (!text.trim()) {
-      toast.error("Pega un menú antes de previsualizar");
-      return;
-    }
-
-    previewMutation.mutate({
-      home_id: homeId,
-      text,
-    });
+    if (!requireOnline()) return;
+    if (!text.trim()) { toast.error("Pega un menú antes de previsualizar"); return; }
+    if (!getMenuWeekStartIso(targetDate) || targetDate < firstDate || targetDate > lastDate) { toast.error("Elige una fecha dentro de las próximas cuatro semanas"); return; }
+    previewMutation.mutate({ home_id: homeId, text });
   };
-
   const onImport = () => {
-    if (!preview) {
-      toast.error("Previsualiza el menú antes de guardar");
-      return;
-    }
-
-    importMutation.mutate({
-      home_id: homeId,
-      text,
-    });
+    if (!requireOnline()) return;
+    if (!validPreview || preview.text !== textRef.current) { toast.error("Previsualiza el texto actual antes de guardar"); return; }
+    importMutation.mutate({ home_id: homeId, text: preview.text });
   };
+  const modeLabel = validPreview?.mode === "week" ? `Reemplaza la semana del ${validPreview.weekStart}` : validPreview?.mode === "day" ? `Reemplaza solo el día ${validPreview.affectedDays?.[0]}` : "";
+  const footer = <div className="ux-menu-dialog-actions"><button type="button" onClick={onClose} disabled={importMutation.isPending}>Cancelar</button><button type="button" onClick={onPreview} disabled={previewMutation.isPending || importMutation.isPending || !text.trim() || !isOnline}><MdVisibility aria-hidden="true" /> {previewMutation.isPending ? "Revisando…" : "Previsualizar"}</button><button type="button" className="is-primary" onClick={onImport} disabled={!validPreview || importMutation.isPending || !isOnline}>{importMutation.isPending ? "Guardando…" : "Guardar menú"}</button></div>;
 
-  const modeLabel =
-    preview?.mode === "week"
-      ? `Reemplaza la semana del ${preview.weekStart}`
-      : preview?.mode === "day"
-        ? `Reemplaza solo el día ${preview.affectedDays?.[0]}`
-        : "";
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-3 backdrop-blur-sm">
-      <div className="flex max-h-[94vh] w-full max-w-3xl flex-col rounded-2xl bg-white shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-4 py-4">
-          <div>
-            <h2 className="text-xl font-black text-gray-950">Importar menú</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Una semana completa o un solo día.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"
-            aria-label="Cerrar"
-            title="Cerrar"
-          >
-            <IoMdClose size={24} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-          <button
-            type="button"
-            onClick={onCopyPrompt}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700 hover:bg-blue-100"
-          >
-            <MdContentCopy /> Copiar estructura para ChatGPT
-          </button>
-
-          <textarea
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              setPreview(null);
-            }}
-            className="mt-4 min-h-60 w-full resize-y rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            placeholder={"SEMANA: 2026-08-10\n\nLUNES\nCOMIDA: Arroz con pollo\nNOTAS COMIDA:\nCENA: Tortilla francesa\nNOTAS CENA:"}
-          />
-
-          {preview && (
-            <section className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <h3 className="text-sm font-black text-blue-900">
-                  Previsualización
-                </h3>
-                <p className="text-xs font-bold text-blue-700">{modeLabel}</p>
-              </div>
-              <div className="mt-3 grid gap-2">
-                {preview.days.map((day) => (
-                  <PreviewDay key={day.date} day={day} />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-
-        <div className="grid shrink-0 gap-2 border-t border-gray-100 px-4 py-4 sm:grid-cols-[1fr_auto_auto]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onPreview}
-            disabled={previewMutation.isPending || !text.trim()}
-            className="flex items-center justify-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-60"
-          >
-            <MdVisibility /> Previsualizar
-          </button>
-          <button
-            type="button"
-            onClick={onImport}
-            disabled={!preview || importMutation.isPending}
-            className="rounded-lg bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-          >
-            Guardar reemplazo
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <ModalFrame title="Importar menú" onClose={onClose} className="ux-menu-import" width="740px" footer={footer} busy={importMutation.isPending}>
+    <div className="ux-menu-import-period"><label>Qué vas a reemplazar<select id="ux-menu-mode" value={mode} disabled={importMutation.isPending} onChange={(event) => changePeriod(event.target.value, event.target.value === "week" ? weekDate : dayDate)}><option value="week">Una semana completa</option><option value="day">Un solo día</option></select></label>{mode === "week" ? <label>Semana<select id="ux-menu-week" value={weekDate} disabled={importMutation.isPending} onChange={(event) => changePeriod("week", event.target.value)}>{weekStarts.map((date) => <option value={date} key={date}>{new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`))}</option>)}</select></label> : <label>Día<input id="ux-menu-date" type="date" min={firstDate} max={lastDate} value={dayDate} disabled={importMutation.isPending} onChange={(event) => changePeriod("day", event.target.value)} /></label>}</div>
+    <div className="ux-menu-import-tools"><button type="button" className="ux-menu-example" disabled={importMutation.isPending || !targetDate} onClick={() => updateText(buildMenuSample(mode, targetDate, true))}>Usar un ejemplo</button><button type="button" className="ux-menu-import-copy" onClick={onCopyPrompt}><MdContentCopy aria-hidden="true" /> Copiar estructura para ChatGPT</button></div>
+    {showPromptFallback && <div className="ux-menu-prompt-fallback"><p>Selecciona y copia esta estructura. Tu menú pegado se conserva debajo.</p><textarea aria-label="Estructura para copiar" readOnly value={prompt} onFocus={(event) => event.target.select()} /></div>}
+    <label htmlFor="ux-menu-text">Pega una semana completa o un solo día</label>
+    <textarea id="ux-menu-text" value={text} disabled={importMutation.isPending} onChange={(event) => updateText(event.target.value)} placeholder={buildMenuSample(mode, targetDate)} />
+    {validPreview && <section className="ux-menu-import-preview"><h3>Previsualización</h3><p>{modeLabel}. Los platos anteriores de ese periodo se sustituirán.</p>{validPreview.days.map((day) => <PreviewDay day={day} key={day.date} />)}</section>}
+  </ModalFrame>;
 }

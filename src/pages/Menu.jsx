@@ -7,54 +7,15 @@ import ModalImportMenu from "../components/Menu/ModalImportMenu";
 import { getHomeMenu, getPublicMenuToken } from "../api/menu";
 import { PageSkeleton } from "../components/Skeleton/Skeleton";
 import { copyTextToClipboard } from "../utils/clipboard";
+import ModalFrame from "../components/Modal/ModalFrame";
+import useOnlineStatus from "../hooks/useOnlineStatus";
 
 function ShareMenuPanel({ url, onClose, onCopy }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-gray-900/50 p-3 backdrop-blur-sm sm:items-center sm:justify-center">
-      <div className="w-full rounded-2xl bg-white p-4 shadow-2xl sm:max-w-lg">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-lg font-black text-gray-950">Enlace público</h2>
-            <p className="mt-1 text-sm font-semibold text-gray-500">
-              Menú semanal del hogar
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-600"
-            aria-label="Cerrar"
-          >
-            ×
-          </button>
-        </div>
-
-        <input
-          readOnly
-          value={url}
-          onFocus={(event) => event.target.select()}
-          className="mt-4 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 text-sm font-semibold text-gray-900"
-        />
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-11 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-sm font-bold text-blue-700"
-          >
-            Abrir
-          </a>
-          <button
-            type="button"
-            onClick={onCopy}
-            className="h-11 rounded-lg bg-blue-600 text-sm font-bold text-white"
-          >
-            Copiar
-          </button>
-        </div>
-      </div>
-    </div>
+    <ModalFrame title="Compartir menú" onClose={onClose} className="ux-menu-share" width="480px" footer={<div className="ux-menu-share-actions"><a href={url} target="_blank" rel="noopener noreferrer">Abrir</a><button type="button" onClick={onCopy}>Copiar enlace</button></div>}>
+      <p>Cualquier persona con este enlace podrá consultar el menú del hogar. Tendrá acceso de solo lectura.</p>
+      <input aria-label="Enlace público del menú" readOnly value={url} onFocus={(event) => event.target.select()} />
+    </ModalFrame>
   );
 }
 
@@ -62,8 +23,10 @@ export default function Menu() {
   const { hogar_id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isOnline = useOnlineStatus();
   const [showImportModal, setShowImportModal] = useState(false);
   const [showSharePanel, setShowSharePanel] = useState(false);
+  const [importedDate, setImportedDate] = useState(null);
 
   const {
     data,
@@ -73,6 +36,7 @@ export default function Menu() {
   } = useQuery({
     queryKey: ["homeMenu", hogar_id],
     queryFn: () => getHomeMenu(hogar_id),
+    refetchInterval: 60000,
   });
 
   const publicTokenQuery = useQuery({
@@ -102,8 +66,12 @@ export default function Menu() {
   };
 
   const handleShare = async () => {
+    if (!isOnline) {
+      toast.error("Compartir el menú necesita conexión a internet");
+      return;
+    }
     if (publicMenuUrl) {
-      await copyPublicMenuUrl();
+      setShowSharePanel(true);
       return;
     }
 
@@ -158,6 +126,9 @@ export default function Menu() {
         onShare={handleShare}
         shareLoading={publicTokenQuery.isFetching && !publicMenuUrl}
         autoResetToToday
+        isOnline={isOnline}
+        focusDate={importedDate?.date}
+        focusRevision={importedDate?.revision}
       />
 
       {showSharePanel && publicMenuUrl && (
@@ -172,8 +143,11 @@ export default function Menu() {
         <ModalImportMenu
           homeId={hogar_id}
           homeName={data?.home?.name}
+          weeks={data?.weeks || []}
           onClose={() => setShowImportModal(false)}
-          onImported={() => {
+          onImported={(response) => {
+            const date = response?.parsedMenu?.affectedDays?.[0] || response?.parsedMenu?.days?.[0]?.date;
+            if (date) setImportedDate({ date, revision: Date.now() });
             queryClient.invalidateQueries({ queryKey: ["homeMenu", hogar_id] });
           }}
         />

@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -80,7 +81,7 @@ export default function ModalCreateHogar({ clickClose, isOnline = navigator.onLi
   const [filePreview] = useFilePreview(file);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40  backdrop-blur-sm transition-opacity p-4">
+    <ModalFrame title="Crear hogar" onClose={clickClose} busy={loadingAnimation} mode="legacy">
       {/* <!-- Modal Container --> */}
       <form
         className="relative w-full max-w-[600px] flex flex-col bg-white  rounded-2xl shadow-2xl transform transition-all max-h-[90vh]"
@@ -93,6 +94,9 @@ export default function ModalCreateHogar({ clickClose, isOnline = navigator.onLi
             Crear Hogar
           </h1>
           <button
+            type="button"
+            aria-label="Cerrar ventana"
+            disabled={loadingAnimation}
             className="p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100  transition-colors focus:outline-none focus:ring-2 focus:ring-(--color-primary)/50"
             onClick={() => {
               clickClose();
@@ -197,6 +201,6 @@ export default function ModalCreateHogar({ clickClose, isOnline = navigator.onLi
         </div>
         {/* </div> */}
       </form>
-    </div>
+    </ModalFrame>
   );
 }

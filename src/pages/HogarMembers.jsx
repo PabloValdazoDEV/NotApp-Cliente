@@ -1,3 +1,5 @@
+import ModalFrame from "../components/Modal/ModalFrame";
+import "../components/Auth/MemberLook.css";
 import { useNavigate, useParams } from "react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -58,9 +60,10 @@ export default function HogarMembers({dataHogar}) {
 
 
   const [modalMember, setModalMember] = useState(false);
+  const [modalInvite, setModalInvite] = useState(false);
 
 
-  const { register, handleSubmit, reset } = useForm();
+  const { register, handleSubmit, reset, formState: { errors } } = useForm();
 
   const { data: pendingInvitationsData, isLoading: pendingInvitationsLoading } =
     useQuery({
@@ -79,12 +82,14 @@ export default function HogarMembers({dataHogar}) {
 
   const mutationInivteHogar = useMutation({
     mutationFn: postInvite,
+    onError: () => toast.error("No se ha podido completar la acción. Vuelve a intentarlo."),
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
       } else {
         toast.success(data.message);
         reset();
+        setModalInvite(false);
       }
       queryClient.invalidateQueries();
     },
@@ -92,6 +97,7 @@ export default function HogarMembers({dataHogar}) {
 
   const mutationDeleteMember = useMutation({
     mutationFn: deleteMember,
+    onError: () => toast.error("No se ha podido completar la acción. Vuelve a intentarlo."),
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
@@ -104,6 +110,7 @@ export default function HogarMembers({dataHogar}) {
 
   const mutationCancelInvitation = useMutation({
     mutationFn: cancelInvitation,
+    onError: () => toast.error("No se ha podido completar la acción. Vuelve a intentarlo."),
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
@@ -130,115 +137,44 @@ export default function HogarMembers({dataHogar}) {
 
   return (
     <>
-        <>
-          <div className="lg:col-span-1 w-full md:w-128">
-            <div className="bg-white  rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full  flex flex-col w-full">
-              <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
-                <h3 className="flex items-center font-bold text-slate-900 gap-2">
-                  Miembros
-                  <span className="ml-3 px-2 py-0.5 rounded-full bg-slate-200  text-xs text-slate-600 ">
-                    {membersCount}/{MAX_HOME_MEMBERS}
-                  </span>
-                </h3>
-              </div>
-              <div className="flex-1 flex flex-col">
-                <ul className="divide-y divide-slate-100 ">
-                  {dataHogar.members.map((member, i) => {
-                    return <CardMember data={member} key={i} />;
-                  })}
-                </ul>
-                <div className="border-t border-slate-100 px-6 py-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <h4 className="text-sm font-bold text-slate-900">
-                      Pendientes
-                    </h4>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
-                      {pendingInvitations.length}
-                    </span>
-                  </div>
-                  {pendingInvitationsLoading && (
-                    <p className="text-sm text-slate-500">Cargando...</p>
-                  )}
-                  {!pendingInvitationsLoading &&
-                    pendingInvitationsData?.success === false && (
-                      <p className="text-sm text-slate-500">
-                        Pendientes no disponible hasta actualizar el backend.
-                      </p>
-                    )}
-                  {!pendingInvitationsLoading &&
-                    pendingInvitationsData?.success !== false &&
-                    pendingInvitations.length === 0 && (
-                      <p className="text-sm text-slate-500">
-                        No hay invitaciones pendientes.
-                      </p>
-                    )}
-                  {pendingInvitations.length > 0 && (
-                    <ul className="flex flex-col gap-2">
-                      {pendingInvitations.map((invitation) => (
-                        <li
-                          key={invitation.id}
-                          className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-900">
-                              {getInvitationName(invitation)}
-                            </p>
-                            {formatInvitationDate(invitation.createdAt) && (
-                              <p className="text-xs text-slate-500">
-                                Enviada el{" "}
-                                {formatInvitationDate(invitation.createdAt)}
-                              </p>
-                            )}
-                          </div>
-                          <ButtonSecondary
-                            loading={mutationCancelInvitation.isPending}
-                            disabled={!isOnline}
-                            className="h-9 px-3 text-red-600 hover:bg-red-50"
-                            onClick={() => {
-                              mutationCancelInvitation.mutate(invitation.id);
-                            }}
-                          >
-                            Cancelar
-                          </ButtonSecondary>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-              <div className="p-4 border-t border-slate-200 bg-slate-50/50 ">
-                <div className="mb-3 flex items-center justify-between gap-3 text-xs text-slate-500">
-                  <span>
-                    Plazas ocupadas: {occupiedPlaces}/{MAX_HOME_MEMBERS}
-                  </span>
-                  {hasReachedMemberLimit && (
-                    <span className="font-semibold text-red-600">
-                      Límite alcanzado
-                    </span>
-                  )}
-                </div>
-                <form
-                  onSubmit={handleSubmit(onSubmitInviteHogar)}
-                  className="flex flex-row w-full justify-center items-center gap-5"
-                >
-                  <InputGeneral
-                    type="email"
-                    id="email"
-                    name="email"
-                    placeholder="Ej. juanpablo@gmail.com"
-                    {...register("email")}
-                  />
-                  <ButtonSecondary
-                    type="submit"
-                    children="Invitar"
-                    disabled={hasReachedMemberLimit || !isOnline}
-                    loading={mutationInivteHogar.isPending}
-                    className="border border-slate-300 h-12"
-                  />
-                </form>
-              </div>
-            </div>
+      <section className="notapp-members-page">
+        <header className="notapp-members-heading">
+          <div><h2>Miembros del hogar</h2><p>Compartid las listas y organizad la compra juntos.</p></div>
+          <ButtonSecondary type="button" disabled={hasReachedMemberLimit || !isOnline} onClick={() => setModalInvite(true)}>Invitar</ButtonSecondary>
+        </header>
+        <div className="notapp-members-layout">
+          <div className="notapp-members-list">
+            <div className="notapp-members-list-title"><h3>Miembros</h3><span>{membersCount}/{MAX_HOME_MEMBERS}</span></div>
+            <ul>{(dataHogar?.members || []).map((member) => <CardMember data={member} key={member.id} />)}</ul>
           </div>
+          <aside className="notapp-members-info">
+            <h3>Un hogar compartido</h3><p>Los administradores pueden gestionar miembros y permisos. Los miembros participan en los productos y listas del hogar.</p>
+            <div className="notapp-members-capacity"><span>Plazas ocupadas</span><strong>{occupiedPlaces}/{MAX_HOME_MEMBERS}</strong></div>
+            <div className="notapp-members-capacity-bar"><span style={{ width: `${Math.min(100, occupiedPlaces / MAX_HOME_MEMBERS * 100)}%` }} /></div>
+            <p>Las invitaciones pendientes también reservan una plaza.</p>
+          </aside>
+        </div>
+        <section className="notapp-members-pending">
+          <header><h3>Invitaciones pendientes</h3><span>{pendingInvitations.length}</span></header>
+          {pendingInvitationsLoading && <p>Cargando invitaciones…</p>}
+          {!pendingInvitationsLoading && pendingInvitationsData?.success === false && <p>No se han podido cargar las invitaciones pendientes.</p>}
+          {!pendingInvitationsLoading && pendingInvitationsData?.success !== false && !pendingInvitations.length && <p>No hay invitaciones pendientes.</p>}
+          {pendingInvitations.length > 0 && <ul>{pendingInvitations.map((invitation) => <li key={invitation.id}>
+            <div><strong>{getInvitationName(invitation)}</strong>{formatInvitationDate(invitation.createdAt) && <p>Enviada el {formatInvitationDate(invitation.createdAt)}</p>}</div>
+            <ButtonSecondary type="button" loading={mutationCancelInvitation.isPending && mutationCancelInvitation.variables === invitation.id} disabled={!isOnline || mutationCancelInvitation.isPending} onClick={() => mutationCancelInvitation.mutate(invitation.id)}>Cancelar invitación</ButtonSecondary>
+          </li>)}</ul>}
+          <p className="notapp-members-mobile-capacity">Plazas ocupadas: {occupiedPlaces}/{MAX_HOME_MEMBERS}{hasReachedMemberLimit ? " · Límite alcanzado" : ""}</p>
+        </section>
+      </section>
+      {modalInvite && <ModalFrame title="Invitar a tu hogar" onClose={() => setModalInvite(false)} busy={mutationInivteHogar.isPending} width={440}>
+        <p className="notapp-member-invite-intro">Envía una invitación por correo. Quedan {Math.max(0, MAX_HOME_MEMBERS - occupiedPlaces)} plazas.</p>
+        <form className="notapp-member-invite-form" onSubmit={handleSubmit(onSubmitInviteHogar)}>
+          <label htmlFor="member-invite-email">Correo electrónico</label>
+          <InputGeneral id="member-invite-email" type="email" autoComplete="email" placeholder="tu@email.com" {...register("email", { required: "Escribe un correo electrónico" })} aria-invalid={Boolean(errors.email) || undefined} />
+          {errors.email && <p role="alert" className="text-xs text-red-600">{errors.email.message}</p>}
+          <div className="notapp-member-invite-actions"><ButtonSecondary type="button" disabled={mutationInivteHogar.isPending} onClick={() => setModalInvite(false)}>Cancelar</ButtonSecondary><ButtonSecondary type="submit" disabled={hasReachedMemberLimit || !isOnline} loading={mutationInivteHogar.isPending}>Enviar invitación</ButtonSecondary></div>
+        </form>
+      </ModalFrame>}
           {modalMember && (
             <ModalGeneral
               titulo={`Salir de ${dataHogar?.name}`}
@@ -264,7 +200,6 @@ export default function HogarMembers({dataHogar}) {
               }}
             />
           )}
-        </>
     </>
   );
 }

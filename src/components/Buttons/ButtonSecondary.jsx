@@ -16,17 +16,18 @@ export default function ButtonSecondary({
       disabled={isDisabled}
       type={type}
       onClick={onClick}
-      className={`px-5 h-10 text-sm font-medium text-gray-600  bg-transparent hover:bg-gray-100   rounded-lg transition-all  focus:outline-none focus:ring-2 focus:ring-gray-200  hover:scale-105  border border-[#dbdfe6] disabled:pointer-events-none disabled:opacity-50 disabled:hover:scale-100 ${className}`.trim()}
+      aria-busy={loading || undefined}
+      className={`ux-button ux-button-secondary ${className}`.trim()}
     >
       {loading && loadingText ? (
         loadingText
       ) : loading ? (
-        <div className="flex items-center gap-2 h-6">
+        <span className="ux-button-loading" role="status" aria-label="Cargando">
           <div className="w-2 h-2 bg-white rounded-full animate-ping opacity-100 [animation-delay:0s]"></div>
           <div className="w-2 h-2 bg-white rounded-full animate-ping opacity-100 [animation-delay:0.2s]"></div>
           <div className="w-2 h-2 bg-white rounded-full animate-ping opacity-100 [animation-delay:0.4s]"></div>
           <div className="w-2 h-2 bg-white rounded-full animate-ping opacity-100 [animation-delay:0.6s]"></div>
-        </div>
+        </span>
       ) : (
         children
       )}

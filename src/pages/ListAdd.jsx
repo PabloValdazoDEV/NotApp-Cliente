@@ -24,7 +24,10 @@ import { getPaginatedRows } from "../utils/pagination";
 import ModalItem from "../components/Modal/ModalItem";
 import { ListSkeleton } from "../components/Skeleton/Skeleton";
 import ModalImportListText from "../components/Modal/ModalImportListText";
-import { MdContentPaste } from "react-icons/md";
+import { MdAdd, MdContentPaste, MdDeleteOutline, MdOutlineSave } from "react-icons/md";
+import { getPendingShoppingItems } from "../utils/shoppingCompletion";
+import { CATEGORY_LABELS } from "../constants/categories";
+import "../components/Shopping/ShoppingLook.css";
 
 export default function ListAdd() {
   const queryClient = useQueryClient();
@@ -137,11 +140,7 @@ export default function ListAdd() {
     setSearchParams(elementParams, { replace: true });
     mutateFilterParamsList(elementParams);
     // console.log(elementParams);
-  }, [elementParams]);
-
-  useEffect(() => {
-    setSearchParams(elementParams, { replace: true });
-  }, []);
+  }, [elementParams, mutateFilterParamsList, setSearchParams]);
 
   useEffect(() => {
     const searchTimer = setTimeout(() => {
@@ -190,7 +189,7 @@ export default function ListAdd() {
   if (isLoading) {
     return <ListSkeleton />;
   }
-  if (error || dataList.success === false) {
+  if (error || dataList?.success === false) {
     return (
       <p className="text-center">Ha habido un error, recarga la página.</p>
     );
@@ -199,9 +198,8 @@ export default function ListAdd() {
   // console.log(dataParamsMutateList)
   const paginationSource = dataParamsMutateList || dataList;
   const currentItems = getPaginatedRows(paginationSource);
-  const currentItemsCount = currentItems.length;
   const existingItemListsByItemId = new Map();
-  [...(currentList?.itemsList || []), ...(currentItems || [])].forEach(
+  getPendingShoppingItems([...(currentList?.itemsList || []), ...(currentItems || [])]).forEach(
     (itemList) => {
       const itemId = itemList.item_id || itemList.item?.id;
       if (!itemId) return;
@@ -215,37 +213,23 @@ export default function ListAdd() {
   );
 
   return (
-    <div className="flex flex-col justify-center items-center gap-5">
-      <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <ButtonSecondary
-            className="w-fit px-3"
-            onClick={() => navigate(`/hogar/${hogar_id}`)}
-            children={
-              <span className="flex items-center gap-2">
-                <IoArrowBack /> Volver
-              </span>
-            }
-          />
-          <h1 className="text-2xl font-bold text-gray-900">Editar lista</h1>
+    <div className="notapp-preparation-page">
+      <header className="notapp-shopping-heading">
+        <div className="notapp-shopping-title">
+          <button type="button" className="notapp-shop-icon" onClick={() => navigate(`/hogar/${hogar_id}`)} aria-label="Volver al hogar"><IoArrowBack /></button>
+          <div><h1>Preparar lista</h1><p>Añade productos y ajusta las cantidades.</p></div>
         </div>
-        <ButtonGeneral
-          data-tour="shopping-start"
-          type="button"
-          className="flex items-center justify-center gap-2"
-          onClick={() => navigate(`/hogar/${hogar_id}/${list_id}/do`)}
-        >
-          <MdOutlineShoppingCartCheckout className="text-xl" />
-          Hacer la compra
-        </ButtonGeneral>
-      </div>
+        <ButtonGeneral data-tour="shopping-start" type="button" className="notapp-start-shopping" onClick={() => navigate(`/hogar/${hogar_id}/${list_id}/do`)}><MdOutlineShoppingCartCheckout aria-hidden="true" /><span>Comprar</span></ButtonGeneral>
+      </header>
 
       <form
-        className="grid w-full gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-[1fr_320px]"
+        className="notapp-preparation-name"
         onSubmit={handleSubmitList(onSubmitUpdateList)}
       >
         <div>
+          <label className="sr-only" htmlFor="preparation-list-title">Nombre de la lista</label>
           <InputGeneral
+            id="preparation-list-title"
             placeholder="Nombre de la lista"
             {...registerList("title", { required: true })}
           />
@@ -255,25 +239,30 @@ export default function ListAdd() {
             </p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="notapp-preparation-name-buttons">
           <ButtonSecondary
             type="button"
-            className="w-full px-3 text-red-500"
-            children="Eliminar lista"
+            className="notapp-preparation-name-action text-red-500"
+            aria-label="Eliminar lista"
+            title="Eliminar lista"
+            children={<MdDeleteOutline aria-hidden="true" />}
             onClick={() => setModalDeleteList(true)}
           />
           <ButtonGeneral
             type="submit"
             loading={mutationUpdateList.isPending}
-            children="Guardar nombre"
-            className="w-full px-3"
+            children={<MdOutlineSave aria-hidden="true" />}
+            ariaLabel="Guardar nombre de la lista"
+            title="Guardar nombre de la lista"
+            className="notapp-preparation-name-action"
           />
         </div>
       </form>
 
       <div className="flex w-full flex-row items-center gap-2">
         <InputGeneral
-          placeholder="Nombre del Pro..."
+          placeholder="Buscar producto…"
+          aria-label="Buscar producto en la lista"
           id="name"
           name="name"
           value={searchValue}
@@ -284,15 +273,14 @@ export default function ListAdd() {
           onClick={onSubmitClearParams}
           aria-label="Limpiar búsqueda"
           title="Limpiar búsqueda"
-          className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+          className="notapp-clear-preparation-search"
         >
-          Borrar
+          Limpiar
         </button>
       </div>
 
-      {currentItems?.length === 0 && (
-        <p className="text-center">Esta lista todavía no tiene productos.</p>
-      )}
+      <label className="notapp-preparation-category"><span>Categoría</span><select value={elementParams.category} onChange={(event) => setElementParams((prev) => ({ ...prev, page: 1, category: event.target.value }))}><option value="">Todas las categorías</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {currentItems?.length === 0 && <p className="notapp-shopping-empty">{elementParams.name || elementParams.category ? "No hay productos con esos filtros." : "Esta lista todavía no tiene productos."}</p>}
 
       <div className="flex w-full flex-col gap-3">
         {isLoadingParamsMutate && currentItems.length === 0 && (
@@ -327,50 +315,9 @@ export default function ListAdd() {
         ))}
       </div>
 
-      <div
-        className={`bottom-5 right-5 z-40 ${
-          currentItemsCount > 3 ? "fixed" : "static"
-        } ${currentItemsCount > 6 ? "md:fixed" : "md:static"} ${
-          currentItemsCount > 9 ? "lg:fixed" : "lg:static"
-        }`}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <ButtonSecondary
-            type="button"
-            data-tour="list-import-text"
-            className="rounded-full bg-white shadow-lg"
-            onClick={() => setModalImportText(true)}
-          >
-            <span className="flex items-center justify-center gap-2">
-              <MdContentPaste /> Importar texto
-            </span>
-          </ButtonSecondary>
-          <ButtonGeneral
-            data-tour="list-add-product"
-            className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
-            onClick={() => {
-              setModalCreateItem(true);
-            }}
-            children={
-              <>
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M12 6v12M6 12h12"
-                  />
-                </svg>
-                <span>Añadir otro producto</span>
-              </>
-            }
-          />
-        </div>
+      <div className="notapp-preparation-actions-bar">
+        <ButtonSecondary type="button" data-tour="list-import-text" onClick={() => setModalImportText(true)}><span className="flex items-center gap-2"><MdContentPaste aria-hidden="true" /> Importar texto</span></ButtonSecondary>
+        <ButtonGeneral data-tour="list-add-product" type="button" onClick={() => setModalCreateItem(true)}><span className="flex items-center gap-2"><MdAdd aria-hidden="true" /> Añadir producto</span></ButtonGeneral>
       </div>
 
       <Pagination

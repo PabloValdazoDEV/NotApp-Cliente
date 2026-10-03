@@ -1,6 +1,6 @@
 import { fetchUser } from "./store/userAtom";
 
-import { Navigate, Routes, Route } from "react-router";
+import { Navigate, Routes, Route, useParams, useLocation } from "react-router";
 import { useSetAtom } from "jotai";
 import { useEffect } from "react";
 import { useUserAuth } from "./hooks/useUserAuth";
@@ -12,13 +12,14 @@ import Home from "./pages/Home";
 import Layout from "./components/Layout";
 import ResetPassword from "./pages/ResetPassword";
 import Hogar from "./pages/Hogar";
-import HogarV1 from "./pages/HogarAntiguo";
 
 import "./global.css";
+import "./styles/ux.css";
 import CreateHogar from "./pages/CreateHogar";
 import RegisterSpecial from "./pages/RegisterSpecial";
 import VerifyRegistration from "./pages/VerifyRegistration";
 import Profile from "./pages/Profile";
+import Invitations from "./pages/Invitations";
 import ListDo from "./pages/ListDo";
 import ListAdd from "./pages/ListAdd";
 import Menu from "./pages/Menu";
@@ -41,6 +42,24 @@ const PrivateRoute = ({ element }) => {
   return element;
 };
 
+function HogarRoute() {
+  const { hogar_id } = useParams();
+  return <Hogar key={hogar_id} />;
+}
+function LegacyHogarRoute() {
+  const { hogar_id } = useParams();
+  const location = useLocation();
+  return <Navigate to={`/hogar/${hogar_id}${location.search}${location.hash}`} replace />;
+}
+function HomeMenuRoute() {
+  const { hogar_id } = useParams();
+  return <Menu key={hogar_id} />;
+}
+function ListAddRoute() {
+  const { hogar_id, list_id } = useParams();
+  return <ListAdd key={`${hogar_id}:${list_id}`} />;
+}
+
 function App() {
   const fetchUserContext = useSetAtom(fetchUser);
 
@@ -48,7 +67,7 @@ function App() {
     fetchUserContext();
   }, [fetchUserContext]);
 
-  const register = import.meta.env.VITE_REGISTER;
+  const register = import.meta.env.VITE_REGISTER || "/register";
 
   return (
     <>
@@ -79,16 +98,17 @@ function App() {
           <Route index element={<Home />} />
           <Route path="home" element={<Home />} />
           <Route path="crear-hogar" element={<CreateHogar />} />
-          <Route path="hogar/:hogar_id" element={<Hogar />} />
-          <Route path="hogar/:hogar_id/menu" element={<Menu />} />
-          <Route path="hogar2/:hogar_id" element={<HogarV1 />} />
-          <Route path="hogar/:hogar_id/:list_id/add" element={<ListAdd />} />
+          <Route path="hogar/:hogar_id" element={<HogarRoute />} />
+          <Route path="hogar/:hogar_id/menu" element={<HomeMenuRoute />} />
+          <Route path="hogar2/:hogar_id" element={<LegacyHogarRoute />} />
+          <Route path="hogar/:hogar_id/:list_id/add" element={<ListAddRoute />} />
           <Route path="hogar/:hogar_id/:list_id/do" element={<ListDo />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="invitations" element={<Invitations />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Toaster position="top-center" reverseOrder={true} />
+      <Toaster position="top-center" reverseOrder={true} containerStyle={{ top: 76 }} toastOptions={{ style: { borderRadius: 12, fontSize: 13, maxWidth: "calc(100vw - 32px)" } }} />
     </>
   );
 }

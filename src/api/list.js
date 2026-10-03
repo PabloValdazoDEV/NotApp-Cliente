@@ -62,6 +62,7 @@ export const updateItemList = async (data) => {
     const body = {};
 
     if (data.quantity !== undefined) body.quantity = data.quantity;
+    if (data.quantity_delta !== undefined) body.quantity_delta = data.quantity_delta;
     if (data.purchased_quantity !== undefined) {
       body.purchased_quantity = data.purchased_quantity;
     }

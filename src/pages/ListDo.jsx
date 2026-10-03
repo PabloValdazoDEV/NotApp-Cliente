@@ -1,11 +1,11 @@
 import { useNavigate, useParams } from "react-router";
 import CardItemList from "../components/Cards/CardItemList";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import Cookies from "js-cookie";
 import toast from "react-hot-toast";
-import { getList, updateItemList } from "../api/list";
+import { getList, getListHome, updateItemList } from "../api/list";
 import { getSocketUrl } from "../api/socket";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
@@ -17,7 +17,13 @@ import { ListSkeleton } from "../components/Skeleton/Skeleton";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import ModalItem from "../components/Modal/ModalItem";
-import { MdOutlineAddShoppingCart, MdRefresh } from "react-icons/md";
+import ModalList from "../components/Modal/ModalList";
+import CarryMissingDialog from "../components/Shopping/CarryMissingDialog";
+import BasketIcon from "../components/Shopping/BasketIcon";
+import { getCarryMissingOptions, undoCarryMissingItems } from "../api/shoppingCompletion";
+import { getPendingShoppingProductIds, getShoppingSummary, isShoppingComplete, normalizeShoppingSearch, reconcileShoppingItem } from "../utils/shoppingCompletion";
+import "../components/Shopping/ShoppingLook.css";
+import { MdAdd, MdRefresh } from "react-icons/md";
 import { useAtomValue } from "jotai";
 import { user } from "../store/userAtom";
 import {
@@ -58,7 +64,7 @@ const saveCachedItems = (userId, listId, items) =>
 const upsertItemList = (items, itemList) => {
   const exists = items.some((item) => item.id === itemList.id);
   const nextItems = exists
-    ? items.map((item) => (item.id === itemList.id ? { ...item, ...itemList } : item))
+    ? items.map((item) => (item.id === itemList.id ? reconcileShoppingItem(item, itemList) : item))
     : [...items, itemList];
 
   return nextItems.sort((a, b) => a.item.name.localeCompare(b.item.name));
@@ -92,14 +98,22 @@ const sortItemsForShopping = (items, sortMode) =>
   });
 
 export default function ListDo() {
+  const { list_id } = useParams();
+  const currentUser = useAtomValue(user);
+  return <ListDoContent key={`${currentUser?.id || "guest"}:${list_id}`} />;
+}
+
+function ListDoContent() {
   const { hogar_id, list_id } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const userContext = useAtomValue(user);
   const offlineUserId = userContext?.id;
-  const pendingActionsRef = useRef([]);
+  const pendingActionsRef = useRef(readPendingActions(offlineUserId).filter((action) => action.list_id === list_id));
+  const flushingRef = useRef(false);
   const lastServerSyncAtRef = useRef(0);
   const [items, setItems] = useState(() =>
-    readCachedItems(offlineUserId, list_id)
+    applyPendingActionsToItems(readCachedItems(offlineUserId, list_id), pendingActionsRef.current)
   );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -108,6 +122,11 @@ export default function ListDo() {
   const [supermarket, setSupermarket] = useState("");
   const [sortMode, setSortMode] = useState("category");
   const [showFilters, setShowFilters] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [modalCarry, setModalCarry] = useState(false);
+  const [modalNewList, setModalNewList] = useState(false);
+  const [itemImageToEdit, setItemImageToEdit] = useState(null);
+  const [carryReceipt, setCarryReceipt] = useState(() => readOfflineCache(offlineUserId, `list-carry:${list_id}`));
   const [modalCreateItem, setModalCreateItem] = useState(false);
   const [itemToEdit, setItemToEdit] = useState(null);
   const [pendingActions, setPendingActions] = useState(() =>
@@ -116,14 +135,27 @@ export default function ListDo() {
     )
   );
 
-  useEffect(() => {
-    setItems(readCachedItems(offlineUserId, list_id));
-    setPendingActions(
-      readPendingActions(offlineUserId).filter(
-        (action) => action.list_id === list_id
-      )
-    );
-  }, [list_id, offlineUserId]);
+  const rememberPendingActions = useCallback((nextActions) => {
+    pendingActionsRef.current = nextActions;
+    setPendingActions(nextActions);
+    savePendingActionsForList(offlineUserId, list_id, nextActions);
+  }, [offlineUserId, list_id]);
+
+  const acknowledgeServerItem = useCallback((itemList, mutationId) => {
+    const nextActions = mutationId
+      ? pendingActionsRef.current.filter((action) => action.clientMutationId !== mutationId)
+      : pendingActionsRef.current;
+    if (mutationId) rememberPendingActions(nextActions);
+    setItems((prev) => applyPendingActionsToItems(upsertItemList(prev, itemList), nextActions));
+  }, [rememberPendingActions]);
+
+  const homeLists = useQuery({
+    queryKey: ["getListHome", hogar_id],
+    queryFn: () => getListHome(hogar_id),
+    enabled: isOnline,
+  });
+  const sourceList = homeLists.data?.data?.lists?.find((list) => list.id === list_id);
+
 
   const {
     data: dataList,
@@ -132,7 +164,7 @@ export default function ListDo() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ["getList", list_id],
+    queryKey: ["getList", list_id, offlineUserId],
     initialData: () => {
       const cachedItems = readCachedItems(offlineUserId, list_id);
       return cachedItems.length > 0 ? cachedItems : undefined;
@@ -146,8 +178,9 @@ export default function ListDo() {
 
       if (Array.isArray(response)) return response;
 
-      return readCachedItems(offlineUserId, list_id) || response;
+      throw new Error(response?.message || "No se ha podido actualizar la lista");
     },
+    retry: 0,
   });
 
   const pendingActionIds = useMemo(
@@ -177,6 +210,11 @@ export default function ListDo() {
 
       try {
         const response = await refetch();
+
+        if (response.isError) {
+          if (!silent) toast.error(response.error?.message || "No se ha podido actualizar la lista");
+          return false;
+        }
 
         if (Array.isArray(response.data)) {
           setItems(
@@ -267,26 +305,28 @@ export default function ListDo() {
 
     socket.on("itemlist:created", (itemList) => {
       if (itemList.list_id === list_id) {
-        setItems((prev) => upsertItemList(prev, itemList));
+        acknowledgeServerItem(itemList, itemList.clientMutationId);
       }
     });
 
     socket.on("itemlist:updated", (itemList) => {
       if (itemList.list_id === list_id) {
-        setItems((prev) => upsertItemList(prev, itemList));
-        if (itemList.clientMutationId) {
-          setPendingActions((prev) =>
-            prev.filter(
-              (action) => action.clientMutationId !== itemList.clientMutationId
-            )
-          );
-        }
+        acknowledgeServerItem(itemList, itemList.clientMutationId);
       }
     });
 
     socket.on("itemlist:deleted", (itemList) => {
       if (itemList.list_id === list_id) {
+        rememberPendingActions(pendingActionsRef.current.filter((action) => action.item_list_id !== itemList.id));
         setItems((prev) => prev.filter((item) => item.id !== itemList.id));
+      }
+    });
+
+    socket.on("list:changed", (payload) => {
+      if (payload?.list_id === list_id) {
+        syncListFromServer({ silent: true });
+        queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
+        queryClient.invalidateQueries({ queryKey: ["carryMissingOptions", list_id] });
       }
     });
 
@@ -301,45 +341,40 @@ export default function ListDo() {
       socket.emit("list:leave", { list_id });
       socket.disconnect();
     };
-  }, [list_id, syncListFromServer]);
+  }, [acknowledgeServerItem, hogar_id, list_id, queryClient, rememberPendingActions, syncListFromServer]);
 
   const flushPendingActions = useCallback(async () => {
-    if (!navigator.onLine || pendingActions.length === 0) return;
-
-    for (const action of pendingActions) {
-      const response = await updateItemList({
-        item_list_id: action.item_list_id,
-        purchased_quantity: action.purchased_quantity,
-        status:
-          action.status ||
-          (action.check_take ? ITEM_STATUSES.FOUND : ITEM_STATUSES.PENDING),
-        clientMutationId: action.clientMutationId,
-      });
-
-      if (response.success === false) {
-        toast.error(response.message);
-        return;
+    if (!navigator.onLine || flushingRef.current || !pendingActionsRef.current.length) return;
+    flushingRef.current = true;
+    try {
+      while (navigator.onLine && pendingActionsRef.current.length > 0) {
+        const action = pendingActionsRef.current[0];
+        const response = await updateItemList({
+          item_list_id: action.item_list_id,
+          purchased_quantity: action.purchased_quantity,
+          status: action.status || (action.check_take ? ITEM_STATUSES.FOUND : ITEM_STATUSES.PENDING),
+          clientMutationId: action.clientMutationId,
+        });
+        if (response?.success === false) {
+          toast.error(response.message || "El cambio sigue guardado en este dispositivo");
+          return;
+        }
+        if (response.itemList) acknowledgeServerItem(response.itemList, action.clientMutationId);
+        else rememberPendingActions(pendingActionsRef.current.filter((queued) => queued.clientMutationId !== action.clientMutationId));
       }
-
-      if (response.itemList) {
-        setItems((prev) => upsertItemList(prev, response.itemList));
-      }
-
-      setPendingActions((prev) =>
-        prev.filter(
-          (pendingAction) =>
-            pendingAction.clientMutationId !== action.clientMutationId
-        )
-      );
+    } catch {
+      toast.error("El cambio sigue guardado. Se enviará cuando se recupere la conexión.");
+    } finally {
+      flushingRef.current = false;
     }
-  }, [pendingActions]);
+  }, [acknowledgeServerItem, rememberPendingActions]);
 
   useEffect(() => {
     if (isOnline) {
       flushPendingActions();
       syncListFromServer({ silent: true });
     }
-  }, [flushPendingActions, isOnline, syncListFromServer]);
+  }, [flushPendingActions, isOnline, pendingActions, syncListFromServer]);
 
   useEffect(() => {
     if (socketConnected) {
@@ -408,8 +443,8 @@ export default function ListDo() {
       )
     );
 
-    setPendingActions((prev) => [
-      ...prev.filter((pendingAction) => pendingAction.item_list_id !== itemList.id),
+    rememberPendingActions([
+      ...pendingActionsRef.current.filter((queued) => queued.item_list_id !== itemList.id),
       action,
     ]);
   };
@@ -452,10 +487,8 @@ export default function ListDo() {
       )
     );
 
-    setPendingActions((prev) => [
-      ...prev.filter(
-        (pendingAction) => pendingAction.item_list_id !== itemList.id
-      ),
+    rememberPendingActions([
+      ...pendingActionsRef.current.filter((queued) => queued.item_list_id !== itemList.id),
       action,
     ]);
   };
@@ -489,19 +522,17 @@ export default function ListDo() {
   };
 
   const filteredItems = useMemo(() => {
-    const searchNormalized = search.trim().toLowerCase();
+    const searchNormalized = normalizeShoppingSearch(search);
 
     return items
       .filter((item) => {
-        const matchesSearch = item.item.name
-          .toLowerCase()
-          .includes(searchNormalized);
+        const matchesSearch = normalizeShoppingSearch(item.item.name).includes(searchNormalized);
         const matchesCategory =
           !category || category === "0" || item.item.categories?.includes(category);
         const matchesSupermarket =
           !supermarket || getItemSupermarket(item) === supermarket;
 
-        return matchesSearch && matchesCategory && matchesSupermarket;
+        return matchesSearch && matchesCategory && matchesSupermarket && (!statusFilter || getItemStatus(item) === statusFilter);
       })
       .sort((a, b) => {
         if (sortMode === "category") {
@@ -514,7 +545,7 @@ export default function ListDo() {
         const result = a.item.name.localeCompare(b.item.name);
         return sortMode === "asc" ? result : -result;
       });
-  }, [category, items, search, sortMode, supermarket]);
+  }, [category, items, search, sortMode, statusFilter, supermarket]);
 
   const pendingItems = filteredItems.filter(
     (item) => getItemStatus(item) === ITEM_STATUSES.PENDING
@@ -536,187 +567,103 @@ export default function ListDo() {
         onPurchasedQuantityChange={handlePurchasedQuantityChange}
         onItemUpdated={handleItemUpdated}
         onEdit={handleEditProduct}
+        onImageClick={setItemImageToEdit}
       />
     ));
 
-  const renderStatusBlock = (title, sectionItems, titleTag = "h2") => {
-    if (sectionItems.length === 0) return null;
-    const Title = titleTag;
-
-    return (
-      <section className="flex flex-col gap-3">
-        <Title className="font-semibold text-gray-900">{title}</Title>
-        {renderCards(sectionItems)}
-      </section>
-    );
+  const renderStatusBlock = (title, sectionItems) => sectionItems.length > 0 && (
+    <section className="notapp-shopping-group">
+      <h2 className="notapp-shopping-group-title">{title} <span>({sectionItems.length})</span></h2>
+      <div className="notapp-shopping-rows">{renderCards(sectionItems)}</div>
+    </section>
+  );
+  const summary = getShoppingSummary(items);
+  const complete = isShoppingComplete(items);
+  const hasFilters = Boolean(search.trim() || category || supermarket || statusFilter || sortMode !== "category");
+  const clearFilters = () => { setSearch(""); setCategory(""); setSupermarket(""); setStatusFilter(""); setSortMode("category"); };
+  const carryOptions = useQuery({
+    queryKey: ["carryMissingOptions", list_id],
+    queryFn: () => getCarryMissingOptions(list_id),
+    enabled: complete && summary.missing > 0 && isOnline && pendingActions.length === 0,
+    staleTime: 0,
+  });
+  useEffect(() => {
+    if (carryOptions.data?.success === true) {
+      const serverCarry = carryOptions.data.carry || null;
+      setCarryReceipt(serverCarry);
+      writeOfflineCache(offlineUserId, `list-carry:${list_id}`, serverCarry);
+    }
+  }, [carryOptions.data, list_id, offlineUserId]);
+  const carried = carryOptions.data?.success === true ? carryOptions.data.carry : carryReceipt;
+  const carriedTargetId = carried?.target_list_id || sourceList?.not_found_copy_list_id;
+  const onCarried = (response) => {
+    const receipt = response.carry || { target_list_id: response.list.id };
+    setCarryReceipt(receipt);
+    writeOfflineCache(offlineUserId, `list-carry:${list_id}`, receipt);
+    queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
+    toast((notice) => <span className="flex items-center gap-3 text-sm"><span>Lo que falta, guardado en «{response.list?.title || "otra lista"}»</span>{receipt.id && <button type="button" className="min-h-11 font-semibold text-blue-600" onClick={async (event) => {
+      const undoButton = event.currentTarget;
+      undoButton.disabled = true;
+      const undone = await undoCarryMissingItems({ list_id, carry_id: receipt.id, clientMutationId: createMutationId() });
+      if (undone.success === false) { undoButton.disabled = false; toast.error(undone.message); return; }
+      setCarryReceipt(null); writeOfflineCache(offlineUserId, `list-carry:${list_id}`, null);
+      queryClient.invalidateQueries({ queryKey: ["carryMissingOptions", list_id] });
+      queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
+      queryClient.invalidateQueries({ queryKey: ["getList", receipt.target_list_id] });
+      toast.dismiss(notice.id); toast.success("Traslado deshecho");
+    }}>Deshacer</button>}</span>, { duration: 8000 });
   };
 
   if (isLoading && items.length === 0) {
     return <ListSkeleton />;
   }
   if ((error || dataList?.success === false) && items.length === 0) {
-   return <p className="text-center">Ha habido un error, recarga la página.</p>;
+    return <div className="notapp-shopping-empty" role="alert">{error?.message || "No se ha podido cargar la lista."}<button type="button" onClick={() => syncListFromServer({ silent: false })}>Reintentar</button></div>;
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <ButtonSecondary
-              className="w-fit px-3"
-              onClick={() => navigate(`/hogar/${hogar_id}`)}
-              children={
-                <span className="flex items-center gap-2">
-                  <IoArrowBack /> Volver
-                </span>
-              }
-            />
-            <h1 className="text-2xl font-bold text-gray-900">Hacer la compra</h1>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <ButtonSecondary
-              type="button"
-              loading={isFetching && items.length > 0}
-              loadingText="Actualizando..."
-              onClick={() => syncListFromServer({ silent: false })}
-            >
-              <span className="flex items-center justify-center gap-2">
-                <MdRefresh className="text-xl" />
-                Actualizar lista
-              </span>
-            </ButtonSecondary>
-            <ButtonGeneral
-              data-tour="shopping-add-product"
-              type="button"
-              className="flex items-center justify-center gap-2"
-              onClick={handleOpenCreateItem}
-              disabled={!isOnline}
-              title={
-                isOnline
-                  ? "Añadir producto"
-                  : "Añadir productos necesita conexión a internet"
-              }
-            >
-              <MdOutlineAddShoppingCart className="text-xl" />
-              Añadir producto
-            </ButtonGeneral>
-          </div>
+    <div className="notapp-shopping-page">
+      <header className="notapp-shopping-heading">
+        <div className="notapp-shopping-title">
+          <button type="button" className="notapp-shop-icon" onClick={() => navigate(`/hogar/${hogar_id}`)} aria-label="Volver al hogar"><IoArrowBack /></button>
+          <div><h1>Hacer la compra</h1><p>{sourceList?.title || "Tu lista de la compra"}</p></div>
         </div>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <span
-            data-tour="shopping-sync-status"
-            className={`px-3 py-1 rounded-md ${
-              isOnline ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-            }`}
-          >
-            {isOnline ? "Online" : "Sin conexión"}
-          </span>
-          <span
-            className={`px-3 py-1 rounded-md ${
-              socketConnected
-                ? "bg-blue-100 text-blue-700"
-                : "bg-amber-100 text-amber-700"
-            }`}
-          >
-            {socketConnected ? "Tiempo real activo" : "Reconectando tiempo real"}
-          </span>
-          {pendingActions.length > 0 && (
-            <span className="px-3 py-1 rounded-md bg-amber-100 text-amber-700">
-              {pendingActions.length} cambio pendiente
-            </span>
-          )}
-          {(error || dataList?.success === false) && items.length > 0 && (
-            <span className="px-3 py-1 rounded-md bg-amber-100 text-amber-700">
-              Mostrando copia local
-            </span>
-          )}
+        <div className="notapp-shopping-heading-actions">
+          <button type="button" className="notapp-shop-icon" disabled={isFetching} aria-label="Actualizar lista" title="Actualizar lista" onClick={() => syncListFromServer({ silent: false })}><MdRefresh className={isFetching ? "animate-spin" : ""} /></button>
+          <button type="button" data-tour="shopping-add-product" className="notapp-shop-icon primary" disabled={!isOnline} aria-label="Añadir producto" title={isOnline ? "Añadir producto" : "Añadir productos necesita conexión"} onClick={handleOpenCreateItem}><MdAdd /></button>
         </div>
+      </header>
+      <div data-tour="shopping-sync-status" className={`notapp-shopping-connection ${!isOnline ? "offline" : error || dataList?.success === false ? "warning" : ""}`} role="status">
+        <span>{!isOnline ? "Sin conexión · Guardado en este dispositivo" : socketConnected ? "Tiempo real activo" : "Conectado · Recuperando tiempo real"}</span>
+        {pendingActions.length > 0 && <b>· {pendingActions.length} {pendingActions.length === 1 ? "cambio por enviar" : "cambios por enviar"}</b>}
+        {(error || dataList?.success === false) && items.length > 0 && <span>· Mostrando copia local</span>}
       </div>
-
-      <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-        <InputGeneral
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar producto..."
-        />
-        <ButtonSecondary
-          type="button"
-          onClick={() => setShowFilters((prev) => !prev)}
-          children={
-            <span className="flex items-center gap-2">
-              <FaSlidersH /> Filtros
-            </span>
-          }
-        />
-      </div>
-
-      {showFilters && (
-        <div className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-3">
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="w-full h-12 px-4 rounded-lg border border-gray-200 bg-white text-gray-900 focus:border-(--color-primary) focus:ring-1 focus:ring-(--color-primary) transition-colors outline-none text-base"
-          >
-            <option value="">Todas las categorías</option>
-            {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <SelectSupermarket
-            value={supermarket}
-            onChange={setSupermarket}
-            includeAll
-          />
-          <select
-            value={sortMode}
-            onChange={(event) => setSortMode(event.target.value)}
-            className="w-full h-12 px-4 rounded-lg border border-gray-200 bg-white text-gray-900 focus:border-(--color-primary) focus:ring-1 focus:ring-(--color-primary) transition-colors outline-none text-base"
-          >
-            <option value="category">Categorías</option>
-            <option value="asc">A-Z</option>
-            <option value="desc">Z-A</option>
-          </select>
-        </div>
-      )}
-
-      {items.length === 0 && (
-        <p className="text-center">Esta lista todavía no tiene productos.</p>
-      )}
-
-      {items.length > 0 && filteredItems.length === 0 && (
-        <p className="text-center">No hay productos con esos filtros.</p>
-      )}
-
-      {renderStatusBlock("Faltan", pendingItems)}
-      {renderStatusBlock("Productos no encontrados", notFoundItems)}
+      {items.length > 0 && <div className="notapp-shopping-summary" aria-label="Progreso de la compra">
+        <div className="notapp-shopping-summary-number">{summary.purchased}<small>de {summary.total} unidades</small></div>
+        <div><ul className="notapp-shopping-stats"><li>{summary.purchased} compradas</li><li className="pending">{summary.pending} pendientes</li><li className="missing">{summary.missing} no compradas</li></ul><div className="notapp-shopping-progress" role="progressbar" aria-valuenow={summary.purchased} aria-valuemin={0} aria-valuemax={summary.total} aria-label="Unidades compradas"><span className="purchased" style={{ width: `${summary.purchased / summary.total * 100}%` }} /><span className="pending" style={{ width: `${summary.pending / summary.total * 100}%` }} /><span className="missing" style={{ width: `${summary.missing / summary.total * 100}%` }} /></div></div>
+      </div>}
+      {complete && <div className="notapp-shopping-complete" role="status"><div><strong>Compra terminada</strong><p>{carriedTargetId ? "Lo que faltaba ya está guardado." : summary.missing ? `${summary.missing} ${summary.missing === 1 ? "unidad no comprada" : "unidades no compradas"}` : "Todo comprado"}</p></div>
+        {carriedTargetId ? <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}/${carriedTargetId}/add`)}>Ver lista</ButtonSecondary> : summary.missing > 0 ? <ButtonGeneral disabled={!isOnline || pendingActions.length > 0} onClick={() => setModalCarry(true)}>{pendingActions.length ? "Guardando…" : "Guardar lo que falta"}</ButtonGeneral> : <ButtonGeneral disabled={!isOnline} onClick={() => setModalNewList(true)}>Crear lista</ButtonGeneral>}
+      </div>}
+      <div className="notapp-shopping-tools"><div><InputGeneral value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar producto…" aria-label="Buscar producto en la compra" /></div><ButtonSecondary className="notapp-filter-button" type="button" aria-expanded={showFilters} aria-controls="shopping-filters" onClick={() => setShowFilters((value) => !value)}><span><FaSlidersH /> Filtros{hasFilters ? " ·" : ""}</span></ButtonSecondary></div>
+      {showFilters && <div id="shopping-filters" className="notapp-shopping-filters">
+        <label>Estado<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">Todos los productos</option><option value="PENDING">Pendientes</option><option value="FOUND">Comprados</option><option value="NOT_FOUND">No comprados</option></select></label>
+        <label>Categoría<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Todas las categorías</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Supermercado<SelectSupermarket value={supermarket} onChange={setSupermarket} includeAll /></label>
+        <label>Orden<select value={sortMode} onChange={(event) => setSortMode(event.target.value)}><option value="category">Categorías</option><option value="asc">A–Z</option><option value="desc">Z–A</option></select></label>
+        <button type="button" className="notapp-clear-filters" onClick={clearFilters}>Quitar todos los filtros</button>
+      </div>}
+      {items.length === 0 && <div className="notapp-shopping-empty">Esta lista todavía no tiene productos.{isOnline && <button type="button" onClick={handleOpenCreateItem}>Añadir productos</button>}</div>}
+      {items.length > 0 && filteredItems.length === 0 && <div className="notapp-shopping-empty">No hay productos con esos filtros.<button type="button" onClick={clearFilters}>Quitar filtros</button></div>}
+      {renderStatusBlock("Pendientes", pendingItems)}
+      {renderStatusBlock("No comprados", notFoundItems)}
       {renderStatusBlock("Comprados", checkedItems)}
-      {modalCreateItem && (
-        <ModalItemAdd
-          hogar_id={hogar_id}
-          list_id={list_id}
-          existingItemIds={Array.from(
-            new Set(items.map((itemList) => itemList.item_id || itemList.item?.id))
-          )}
-          onItemAdded={() => {
-            refetch();
-          }}
-          onClickClosed={() => {
-            setModalCreateItem(false);
-          }}
-        />
-      )}
-      {itemToEdit && (
-        <ModalItem
-          data={itemToEdit}
-          onClickClosed={() => {
-            setItemToEdit(null);
-            refetch();
-          }}
-        />
-      )}
+      {items.length > 0 && <p className="notapp-shopping-basket-help"><BasketIcon /> Toca la cesta para registrar la compra.</p>}
+      {modalCreateItem && <ModalItemAdd hogar_id={hogar_id} list_id={list_id} existingItemIds={getPendingShoppingProductIds(items)} onItemAdded={() => refetch()} onClickClosed={() => setModalCreateItem(false)} />}
+      {itemToEdit && <ModalItem data={itemToEdit} onClickClosed={() => { setItemToEdit(null); refetch(); }} />}
+      {itemImageToEdit && <ModalItem data={itemImageToEdit} imageOnly onClickClosed={() => { setItemImageToEdit(null); refetch(); }} />}
+      {modalCarry && <CarryMissingDialog hogar_id={hogar_id} list_id={list_id} items={items} sourceTitle={sourceList?.title || "la compra"} onClose={() => setModalCarry(false)} onCarried={onCarried} />}
+      {modalNewList && <ModalList id_home={hogar_id} onClickClosed={() => setModalNewList(false)} onCreated={(list) => { if (list?.id) navigate(`/hogar/${hogar_id}/${list.id}/add`); }} />}
     </div>
   );
 }

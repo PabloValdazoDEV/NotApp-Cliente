@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useForm } from "react-hook-form";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -408,7 +409,7 @@ export default function ModalItem({
   return (
     <>
       {!modalDelete && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4">
+        <ModalFrame title="Producto" onClose={onClickClosed} busy={loadingAnimation} mode="legacy">
           <form
             onSubmit={handleSubmit(onSubmit)}
             className="relative flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-2xl bg-white shadow-2xl"
@@ -516,7 +517,7 @@ export default function ModalItem({
                     </p>
                   )}
                   {imageSearchRows.length > 0 && (
-                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div className="notapp-product-photo-results mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                       {imageSearchRows.slice(-6).map((image) => {
                         const isSelected = selectedImageUrl === image.url;
 
@@ -669,7 +670,7 @@ export default function ModalItem({
               </ButtonGeneral>
             </div>
           </form>
-        </div>
+        </ModalFrame>
       )}
       {modalDelete && (
         <ModalGeneral

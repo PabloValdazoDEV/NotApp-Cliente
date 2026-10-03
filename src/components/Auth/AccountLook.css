@@ -1,0 +1,57 @@
+.notapp-profile-page{max-width:1040px;margin:0 auto;color:#17233c}
+.notapp-profile-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:25px}
+.notapp-profile-heading h1{font-size:29px;letter-spacing:-.7px;color:#17233c;line-height:1.4}
+.notapp-profile-heading p{font-size:12px;color:#58677f;margin-top:7px}
+.notapp-profile-heading button{flex-shrink:0;font-size:12px}
+.notapp-profile-hero{display:flex;align-items:center;gap:20px;padding:24px;background:#fff;border:1px solid #e0e7f1;border-radius:16px;margin-bottom:22px}
+.notapp-profile-hero>img{width:72px;height:72px;flex-shrink:0;border-radius:50%;object-fit:cover;border:1px solid #dce5f3}
+.notapp-profile-hero>div{min-width:0}
+.notapp-profile-hero h2{font-size:21px;color:#17233c;overflow-wrap:anywhere}
+.notapp-profile-hero p{font-size:12px;color:#58677f;overflow-wrap:anywhere;margin:5px 0 9px}
+.notapp-account-plan-badge{font-size:10px;font-weight:600;background:#edf3ff;color:#365b9d;border-radius:6px;padding:4px 9px;display:inline-flex}
+.notapp-profile-grid{display:grid;grid-template-columns:1fr 1.35fr;gap:22px;align-items:start}
+.notapp-profile-personal,.notapp-profile-plan{padding:24px;background:#fff;border:1px solid #e0e7f1;border-radius:16px;min-width:0}
+.notapp-profile-personal h2,.notapp-profile-plan h2{font-size:18px;color:#17233c}
+.notapp-profile-personal dl{margin:20px 0 15px}
+.notapp-profile-personal dl>div{margin-top:16px}
+.notapp-profile-personal dt{font-size:10px;color:#68778e;margin-bottom:7px}
+.notapp-profile-personal dd{font-size:13px;color:#34445e;overflow-wrap:anywhere;margin:0}
+.notapp-profile-personal>p{font-size:10px;color:#68778e;line-height:1.75;border-top:1px solid #e2e8f1;padding-top:15px}
+.notapp-profile-plan{display:flex;flex-direction:column;gap:16px}
+.notapp-profile-plan p{font-size:11px;line-height:1.75;color:#58677f}
+.notapp-profile-plan>div>span{font-size:10px;padding:6px 9px}
+.notapp-premium-homes{display:grid;grid-template-columns:1fr;gap:12px}
+.notapp-premium-homes article{background:#fafbfe;border:1px solid #e2e8f1;border-radius:12px;padding:14px;min-width:0}
+.notapp-premium-homes h3{font-size:12px;color:#17233c;overflow-wrap:anywhere}
+.notapp-premium-homes button{font-size:11px;min-height:44px}
+.notapp-profile-invitations{margin:30px 0}
+.notapp-profile-invitations>header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:17px}
+.notapp-profile-invitations h2{font-size:20px;color:#17233c}
+.notapp-profile-invitations>header p{font-size:11px;color:#58677f;margin-top:5px}
+.notapp-profile-invitations>header>span{font-size:11px;border:1px solid #d9e4f5;border-radius:8px;background:#edf3ff;color:#365b9d;padding:6px 10px}
+.notapp-invitation-list{display:flex;flex-direction:column;gap:14px}
+.notapp-account-empty{padding:30px 22px;text-align:center;border:1px solid #e0e7f1;background:#fff;border-radius:16px}
+.notapp-account-empty h3{font-size:16px;color:#17233c}
+.notapp-account-empty p{font-size:12px;color:#58677f;margin-top:8px}
+.notapp-profile-tutorial{display:flex;justify-content:space-between;align-items:center;gap:20px;background:#fff;border:1px solid #e0e7f1;border-radius:14px;padding:21px 24px}
+.notapp-profile-tutorial h2{font-size:14px;color:#17233c;margin-bottom:5px}
+.notapp-profile-tutorial p{font-size:11px;color:#58677f}
+.notapp-profile-tutorial button{flex-shrink:0;font-size:11px}
+.notapp-profile-danger{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:32px;padding:23px 0 0;border-top:1px solid #dbe3ed}
+.notapp-profile-danger h2{font-size:14px;color:#9b3241;margin-bottom:8px}
+.notapp-profile-danger p{font-size:11px;line-height:1.75;color:#58677f;max-width:600px}
+.notapp-profile-danger>button{font-size:11px;color:#a52c3d;border:1px solid #e8c9ce;background:#fff;flex-shrink:0}
+.notapp-profile-error{padding:24px;border:1px solid #e0e7f1;border-radius:14px;background:#fff}
+.notapp-profile-error h1{font-size:23px;color:#17233c}
+.notapp-profile-error p{font-size:13px;margin:12px 0 18px}
+.notapp-invitation-card{display:flex;align-items:center;gap:17px;padding:20px;background:#fff;border:1px solid #e0e7f1;border-radius:14px}
+.notapp-invitation-photo{height:53px;width:53px;flex-shrink:0;object-fit:cover;border-radius:13px;border:1px solid #dce6f9;background:#edf3ff;color:#486997;display:grid;place-items:center;font-size:17px;font-weight:600}
+.notapp-invitation-copy{flex:1;min-width:0}
+.notapp-invitation-copy h3{font-size:16px;margin:3px 0 6px;color:#17233c;overflow-wrap:anywhere}
+.notapp-invitation-copy>span{font-size:10px;color:#68778e}
+.notapp-invitation-copy p{display:flex;align-items:center;gap:7px;color:#58677f;font-size:11px}
+.notapp-invitation-actions{display:flex;gap:9px}
+.notapp-invitation-actions button{font-size:11px;min-height:44px;padding-left:13px;padding-right:13px}
+@media(max-width:750px){.notapp-profile-grid{grid-template-columns:1fr}.notapp-invitation-card{flex-wrap:wrap}.notapp-invitation-actions{width:100%;justify-content:flex-end}}
+@media(max-width:650px){.notapp-profile-heading{align-items:flex-start;gap:13px}.notapp-profile-heading h1{font-size:24px}.notapp-profile-heading p{font-size:11px}.notapp-profile-heading button{font-size:11px;padding:10px 13px}.notapp-profile-hero{padding:20px;gap:15px}.notapp-profile-hero>img{height:60px;width:60px}.notapp-profile-hero h2{font-size:18px}.notapp-profile-hero p{font-size:11px}.notapp-profile-grid{gap:16px}.notapp-profile-personal,.notapp-profile-plan{padding:20px}.notapp-profile-personal h2,.notapp-profile-plan h2{font-size:16px}.notapp-profile-invitations{margin:25px 0}.notapp-profile-invitations h2{font-size:17px}.notapp-profile-invitations>header p{font-size:10px}.notapp-invitation-card{padding:18px;gap:13px}.notapp-invitation-photo{height:44px;width:44px}.notapp-invitation-copy h3{font-size:15px}.notapp-invitation-copy p{font-size:10px}.notapp-invitation-actions{justify-content:stretch;gap:8px}.notapp-invitation-actions button{flex:1}.notapp-profile-tutorial,.notapp-profile-danger{flex-direction:column;align-items:stretch;gap:16px}.notapp-profile-tutorial{padding:20px}.notapp-profile-tutorial button,.notapp-profile-danger>button{align-self:flex-start}.notapp-profile-danger{margin-top:26px}.notapp-profile-danger p{font-size:10px}}
+@media(max-width:350px){.notapp-profile-heading{flex-wrap:wrap}.notapp-profile-hero{padding:17px;gap:12px}.notapp-profile-hero h2{font-size:16px}.notapp-profile-hero>img{width:52px;height:52px}.notapp-profile-personal,.notapp-profile-plan{padding:18px}}

@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
@@ -164,7 +165,7 @@ export default function ModalImportItems({
   };
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4">
+    <ModalFrame title="Importar productos" onClose={onClickClosed} busy={mutationImportItems.isPending || mutationImportStarterItems.isPending} mode="legacy">
       <div className="relative flex max-h-[90vh] w-full max-w-[680px] flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-gray-100 p-5">
           <div>
@@ -396,6 +397,6 @@ export default function ModalImportItems({
           </ButtonGeneral>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

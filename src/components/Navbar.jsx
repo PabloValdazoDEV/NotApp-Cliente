@@ -1,176 +1,50 @@
-import { useNavigate, Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useAtomValue, useSetAtom } from "jotai";
+import { FiHome, FiMail, FiUser, FiLogOut } from "react-icons/fi";
 import { tryLogout } from "../api/auth";
 import { fetchUser, user } from "../store/userAtom";
-import { useSetAtom } from "jotai";
-import { useState } from "react";
-import { useAtomValue } from "jotai";
 
 export default function Navbar() {
   const navigate = useNavigate();
-  const fetchUserContext = useSetAtom(fetchUser);
-  const userContext = useAtomValue(user);
-  const [isOpen, setIsOpen] = useState(false);
-  const invitationsCount = userContext?.invitations?.length || 0;
-
-  const toggleMenu = () => setIsOpen(!isOpen);
-
+  const location = useLocation();
+  const refreshUser = useSetAtom(fetchUser);
+  const currentUser = useAtomValue(user);
+  const invitationsCount = currentUser?.invitations?.length || 0;
+  const isHome = location.pathname === "/" || location.pathname === "/home" || location.pathname.startsWith("/hogar");
+  const cloudName = import.meta.env.VITE_NAME_CLOUDINARY;
+  const avatar = currentUser?.image && cloudName
+    ? `https://res.cloudinary.com/${cloudName}/image/upload/f_auto,q_auto,w_96/${currentUser.image}`
+    : null;
+  const links = [
+    { to: "/home", text: "Hogares", icon: <FiHome aria-hidden="true" />, active: isHome },
+    { to: "/invitations", text: "Invitaciones", icon: <FiMail aria-hidden="true" />, active: location.pathname === "/invitations", count: invitationsCount },
+    { to: "/profile", text: "Perfil", icon: <FiUser aria-hidden="true" />, active: location.pathname === "/profile", tour: "profile-link" },
+  ];
+  const logout = async () => {
+    await tryLogout(currentUser?.id);
+    await refreshUser();
+    navigate("/login", { replace: true });
+  };
   return (
-    <>
-      <nav className="bg-[color:var(--color-background-object)] shadow-md sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center ">
-          <Link
-            to="/"
-            className="text-2xl font-bold text-[color:var(--color-primary)]"
-            aria-label="Ir a Mis Hogares"
-          >
-            <img
-              src="/LogoNotApp.png"
-              alt="NotApp"
-              className="h-12 w-auto object-contain"
-            />
+    <header className="ux-navbar">
+      <a className="ux-skip-link" href="#main-content">Ir al contenido</a>
+      <div className="ux-navbar-inner">
+        <Link to="/home" className="ux-brand" aria-label="NotApp · Mis hogares"><img src="/LogoNotApp.png" alt="NotApp" /></Link>
+        <nav className="ux-primary-nav" aria-label="Navegación principal">
+          {links.map(({ to, text, icon, active, count, tour }) => (
+            <Link key={to} to={to} data-tour={tour} className={`ux-nav-link${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+              <span className="ux-nav-icon">{icon}{count > 0 && <span className="ux-nav-badge" aria-label={`${count} invitaciones pendientes`}>{count > 99 ? "99+" : count}</span>}</span>
+              <span>{text}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="ux-account-actions">
+          <Link to="/profile" className="ux-avatar-link" aria-label="Mi perfil">
+            {avatar ? <img src={avatar} alt="" /> : <span>{(currentUser?.name || currentUser?.email || "N").slice(0, 1).toUpperCase()}</span>}
           </Link>
-
-          {/* Desktop menu */}
-          <div className="hidden md:flex gap-6 items-center">
-            <Link
-              to="/home"
-              className="text-[color:var(--color-text)] hover:text-[color:var(--color-primary)] no-underline"
-            >
-              Mis Hogares
-            </Link>
-            <Link
-              to="/profile"
-              data-tour="profile-link"
-              className="text-[color:var(--color-text)] hover:text-[color:var(--color-primary)] no-underline"
-            >
-              Mi Perfil
-            </Link>
-            <Link
-              to="/profile#invitations"
-              className="text-[color:var(--color-text)] hover:text-[color:var(--color-primary)] no-underline relative"
-            >
-             Mis Invitaciones
-                {invitationsCount !== 0 && (
-                  <span className=" top-[-5px] right-[-20px] absolute bg-[color:var(--color-primary)] rounded-full aspect-square w-5 h-5 text-xs flex flex-col justify-center items-center text-white">
-                    {invitationsCount}
-                  </span>
-                )}
-            </Link>
-            <button
-              onClick={() => {
-                tryLogout(userContext?.id);
-                navigate("/login");
-                fetchUserContext();
-              }}
-              className="text-sm bg-[color:var(--color-primary)] text-white px-3 py-2 rounded hover:bg-blue-500"
-            >
-              Cerrar sesión
-            </button>
-          </div>
-
-          {/* Mobile menu button */}
-          <button
-            onClick={toggleMenu}
-            className="md:hidden text-[color:var(--color-text)] focus:outline-none relative"
-          >
-            {invitationsCount !== 0 && (
-                  <span className="top-0 right-[-5px] absolute bg-[color:var(--color-primary)] rounded-full aspect-square w-5 h-5 text-xs flex flex-col justify-center items-center text-white">
-                    {invitationsCount}
-                  </span>
-                )}
-            <svg
-              className="w-10 h-10"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              {isOpen ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
-              )}
-            </svg>
-          </button>
+          <button type="button" onClick={logout} className="ux-icon-button ux-signout" aria-label="Cerrar sesión" title="Cerrar sesión"><FiLogOut aria-hidden="true" /></button>
         </div>
-
-        {/* Mobile menu dropdown */}
-        {isOpen && (
-          <div className="fixed inset-0 bg-[color:var(--color-primary)]/10 backdrop-blur-sm z-40 flex items-center justify-center px-4">
-            <div className="w-full max-w-xs bg-[color:var(--color-background-object)] rounded-lg shadow-lg p-6 flex flex-col gap-5 items-center relative">
-               <Link
-                to="/home"
-                onClick={() => setIsOpen(false)}
-                className="block text-[color:var(--color-text)] text-lg hover:text-[color:var(--color-primary)] no-underline"
-              >
-                Mis Hogares
-              </Link>
-              <hr className="border-1 w-1/3" />
-              <Link
-                to="/profile"
-                onClick={() => setIsOpen(false)}
-                data-tour="profile-link"
-                className="block text-[color:var(--color-text)] text-lg hover:text-[color:var(--color-primary)] no-underline"
-              >
-                Mi Perfil
-              </Link>
-              <hr className="border-1 w-1/3" />
-              
-              <Link
-                to="/profile#invitations"
-                onClick={() => setIsOpen(false)}
-                className="block text-[color:var(--color-text)] text-lg hover:text-[color:var(--color-primary)] no-underline relative"
-              >
-                Mis Invitaciones
-                {invitationsCount !== 0 && (
-                  <span className="top-[-5px] right-[-20px] absolute bg-[color:var(--color-primary)] rounded-full aspect-square w-5 h-5 text-xs flex flex-col justify-center items-center text-white">
-                    {invitationsCount}
-                  </span>
-                )}
-              </Link>
-              <button
-                onClick={() => {
-                  tryLogout(userContext?.id);
-                  navigate("/login");
-                  fetchUserContext();
-                }}
-                className="text-sm bg-[color:var(--color-primary)] text-white mt-3 px-3 py-3 rounded hover:bg-blue-500 w-full"
-              >
-                Cerrar sesión
-              </button>
-              <button
-                onClick={() => {
-                  setIsOpen(false);
-                }}
-                className="text-sm bg-red-600 text-white px-2 py-2 rounded-3xl w-auto absolute top-[-20px] right-[-20px]"
-              >
-                <svg
-                  className="w-8 h-8"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-        )}
-      </nav>
-    </>
+      </div>
+    </header>
   );
 }

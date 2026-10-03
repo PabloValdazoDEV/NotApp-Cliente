@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import ModalFrame from "./ModalFrame";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { IoMdClose } from "react-icons/io";
 import {
@@ -13,6 +14,8 @@ import { useQuery } from "@tanstack/react-query";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 import { ListSkeleton } from "../Skeleton/Skeleton";
+import { createMutationId } from "../../utils/offlineShopping";
+import { getPendingShoppingItems, getPendingShoppingProductIds } from "../../utils/shoppingCompletion";
 import { getPaginatedRows } from "../../utils/pagination";
 
 const normalizeProductName = (value = "") =>
@@ -23,8 +26,8 @@ const normalizeProductName = (value = "") =>
     .trim()
     .replace(/\s+/g, " ");
 
-const clampImportQuantity = (value) =>
-  Math.max(Number.parseInt(value, 10) || 1, 1);
+const MAX_IMPORT_QUANTITY = 2147483647;
+const importSignature = (item) => `${item.importKey}:${item.quantity}`;
 
 const getTextToParse = (value = "") => {
   const codeBlocks = [...value.matchAll(/```(?:text|txt|markdown|md)?\s*([\s\S]*?)```/gi)]
@@ -50,7 +53,7 @@ const parseImportLine = (line) => {
   if (suffixQuantity) {
     return {
       name: suffixQuantity[1].trim(),
-      quantity: Math.max(Number(suffixQuantity[2]) || 1, 1),
+      quantity: Number(suffixQuantity[2]),
     };
   }
 
@@ -58,7 +61,7 @@ const parseImportLine = (line) => {
   if (prefixQuantity) {
     return {
       name: prefixQuantity[2].trim(),
-      quantity: Math.max(Number(prefixQuantity[1]) || 1, 1),
+      quantity: Number(prefixQuantity[1]),
     };
   }
 
@@ -102,6 +105,14 @@ export default function ModalImportListText({
   const [includeMissingItemImages, setIncludeMissingItemImages] = useState(false);
   const [selectedImportKeys, setSelectedImportKeys] = useState({});
   const [quantityOverrides, setQuantityOverrides] = useState({});
+  const [completedImports, setCompletedImports] = useState({});
+  const mutationIdsRef = useRef({});
+  const mutationFor = (item) => {
+    const key = importSignature(item);
+    mutationIdsRef.current[key] ||= createMutationId();
+    return mutationIdsRef.current[key];
+  };
+  const completeImport = (item) => setCompletedImports((previous) => ({ ...previous, [importSignature(item)]: true }));
 
   const { data: items, isLoading, error } = useQuery({
     queryKey: ["itemsForTextImport", hogar_id],
@@ -114,13 +125,14 @@ export default function ModalImportListText({
   });
 
   const homeItems = getPaginatedRows(items);
-  const existingIdsSet = useMemo(
-    () => new Set(existingItemIds),
-    [existingItemIds]
-  );
+  const existingIdsSet = useMemo(() => {
+    const knownIds = new Set(existingItemLists.map((row) => row.item_id || row.item?.id));
+    const pendingIds = new Set(getPendingShoppingProductIds(existingItemLists));
+    return new Set(existingItemIds.filter((id) => !knownIds.has(id) || pendingIds.has(id)));
+  }, [existingItemIds, existingItemLists]);
   const existingItemListsByItemId = useMemo(() => {
     return new Map(
-      existingItemLists
+      getPendingShoppingItems(existingItemLists)
         .map((itemList) => [itemList.item_id || itemList.item?.id, itemList])
         .filter(([itemId]) => Boolean(itemId))
     );
@@ -149,10 +161,10 @@ export default function ModalImportListText({
   const previewItems = useMemo(() => {
     return parsedItems.map((parsedItem) => {
       const importKey = normalizeProductName(parsedItem.name);
-      const quantity = clampImportQuantity(
-        quantityOverrides[importKey] || parsedItem.quantity
-      );
-      const selected = selectedImportKeys[importKey] ?? true;
+      const inputQuantity = quantityOverrides[importKey] ?? parsedItem.quantity;
+      const quantity = Number(inputQuantity);
+      const imported = completedImports[`${importKey}:${quantity}`] === true;
+      const selected = !imported && (selectedImportKeys[importKey] ?? true);
       const matchedItem = homeItemsByName.get(normalizeProductName(parsedItem.name));
       const existingItemList = matchedItem
         ? existingItemListsByItemId.get(matchedItem.id)
@@ -171,12 +183,17 @@ export default function ModalImportListText({
         ...parsedItem,
         importKey,
         quantity,
+        inputQuantity,
+        imported,
+        validQuantity: Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_IMPORT_QUANTITY && targetQuantity <= MAX_IMPORT_QUANTITY,
         selected,
         item: matchedItem,
         itemList: existingItemList,
         currentQuantity,
         targetQuantity,
-        status: !matchedItem
+        status: imported
+          ? "imported"
+          : !matchedItem
           ? "missing"
           : existingItemList
             ? "update"
@@ -186,6 +203,7 @@ export default function ModalImportListText({
       };
     });
   }, [
+    completedImports,
     existingIdsSet,
     existingItemListsByItemId,
     homeItemsByName,
@@ -212,7 +230,7 @@ export default function ModalImportListText({
     : 0;
   const itemsToApplyCount =
     readyItems.length + updateItems.length + missingItemsToApplyCount;
-  const canImport = itemsToApplyCount > 0 && !isLoading && !isImporting;
+  const canImport = itemsToApplyCount > 0 && !isLoading && !isImporting && selectedPreviewItems.every((item) => item.validQuantity);
 
   const togglePreviewItem = (importKey) => {
     setSelectedImportKeys((current) => ({
@@ -234,7 +252,7 @@ export default function ModalImportListText({
   const updatePreviewItemQuantity = (importKey, value) => {
     setQuantityOverrides((current) => ({
       ...current,
-      [importKey]: clampImportQuantity(value),
+      [importKey]: value,
     }));
   };
 
@@ -250,22 +268,24 @@ export default function ModalImportListText({
         list_id,
         item_id: previewItem.item.id,
         quantity: previewItem.quantity,
+        clientMutationId: mutationFor(previewItem),
       });
 
       if (response?.success === false) {
         failedItems.push(previewItem.name);
-      }
+      } else completeImport(previewItem);
     }
 
     for (const previewItem of updateItems) {
       const response = await updateItemList({
         item_list_id: previewItem.itemList.id,
-        quantity: previewItem.targetQuantity,
+        quantity_delta: previewItem.quantity,
+        clientMutationId: mutationFor(previewItem),
       });
 
       if (response?.success === false) {
         failedItems.push(previewItem.name);
-      }
+      } else completeImport(previewItem);
     }
 
     let createdMissingItemsCount = 0;
@@ -277,12 +297,14 @@ export default function ModalImportListText({
         items: missingItems.map((item) => ({
           name: item.name,
           quantity: item.quantity,
+          clientMutationId: mutationFor(item),
         })),
       });
 
       if (response?.success === false) {
         failedItems.push(...missingItems.map((item) => item.name));
       } else {
+        missingItems.forEach(completeImport);
         if (response?.warning) importWarnings.push(response.warning);
         createdMissingItemsCount =
           response.item_lists_count || response.created_items_count || missingItems.length;
@@ -313,7 +335,7 @@ export default function ModalImportListText({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 backdrop-blur-sm">
+    <ModalFrame title="Importar texto" onClose={onClickClosed} busy={isImporting} mode="legacy">
       <div className="relative flex max-h-[90vh] w-full max-w-[680px] flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
           <h1 className="text-xl font-semibold tracking-tight text-gray-900">
@@ -331,6 +353,7 @@ export default function ModalImportListText({
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <textarea
             value={textValue}
+            disabled={isImporting}
             onChange={(event) => setTextValue(event.target.value)}
             className="min-h-40 w-full resize-y rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-sm outline-none transition focus:border-[color:var(--color-primary)] focus:ring-2 focus:ring-[color:var(--color-primary)]/20"
             placeholder={"Pega aquí la lista de ChatGPT:\nLeche x2\nPan x1\nHuevos x1"}
@@ -451,6 +474,7 @@ export default function ModalImportListText({
                       <input
                         type="checkbox"
                         checked={previewItem.selected}
+                        disabled={previewItem.imported || isImporting}
                         onChange={() => togglePreviewItem(previewItem.importKey)}
                         className="mt-1 h-4 w-4 shrink-0 accent-(--color-primary)"
                       />
@@ -458,6 +482,8 @@ export default function ModalImportListText({
                         <span className="block break-words text-sm font-bold text-gray-950">
                           {previewItem.item?.name || previewItem.name}
                         </span>
+                        {previewItem.imported && <span className="mt-1 inline-flex rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-700">Importado</span>}
+                        {!previewItem.validQuantity && <span className="mt-1 block text-xs text-red-600" role="alert">Introduce una cantidad entera válida.</span>}
                         {previewItem.status === "ready" && (
                           <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-700">
                             <MdCheckCircle /> Listo
@@ -489,8 +515,9 @@ export default function ModalImportListText({
                       <input
                         type="number"
                         min="1"
+                        max={MAX_IMPORT_QUANTITY}
                         step="1"
-                        value={previewItem.quantity}
+                        value={previewItem.inputQuantity}
                         onChange={(event) =>
                           updatePreviewItemQuantity(
                             previewItem.importKey,
@@ -517,6 +544,8 @@ export default function ModalImportListText({
               setIncludeMissingItemImages(false);
               setSelectedImportKeys({});
               setQuantityOverrides({});
+              setCompletedImports({});
+              mutationIdsRef.current = {};
             }}
             disabled={!textValue || isImporting}
           >
@@ -533,6 +562,6 @@ export default function ModalImportListText({
           </ButtonGeneral>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

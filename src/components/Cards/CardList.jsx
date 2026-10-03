@@ -1,182 +1,64 @@
-import ButtonGeneral from "../Buttons/ButtonGeneral";
-import { MdOutlineShoppingCartCheckout } from "react-icons/md";
-import { MdEditNote } from "react-icons/md";
-import { useNavigate } from "react-router";
-import { useMutation } from "@tanstack/react-query";
-import toast from "react-hot-toast";
-import { createListFromNotFound } from "../../api/list";
 import { useState } from "react";
-
-const getItemStatus = (itemList) => {
-  if (itemList.status) return itemList.status;
-  return itemList.check_take ? "FOUND" : "PENDING";
-};
-
-const getPercent = (value, total) => {
-  if (!total) return 0;
-  return Math.round((value / total) * 100);
-};
+import { Link } from "react-router";
+import { MdOutlineShoppingCartCheckout, MdEditNote } from "react-icons/md";
+import CarryMissingDialog from "../Shopping/CarryMissingDialog";
+import { getShoppingSummary, isShoppingComplete } from "../../utils/shoppingCompletion";
+import useOnlineStatus from "../../hooks/useOnlineStatus";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
+import toast from "react-hot-toast";
+import { user } from "../../store/userAtom";
+import { undoCarryMissingItems } from "../../api/shoppingCompletion";
+import { createMutationId } from "../../utils/offlineShopping";
+import { writeOfflineCache } from "../../utils/offlineStorage";
+import "./CardList.css";
 
 export default function CardList({ data, onListCreated }) {
-  const navigate = useNavigate();
-  const [createdNotFoundCopyListId, setCreatedNotFoundCopyListId] = useState(
-    data.not_found_copy_list_id || null
-  );
-
-  const iso = data.createdAt;
-  const d = new Date(iso);
-
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
-
-  const outDate = `${dd}-${mm}-${yy}`;
-  const itemsList = data.itemsList || [];
-  const totalItems = itemsList.reduce(
-    (total, itemList) => total + (itemList.quantity || 1),
-    0
-  );
-  const foundItems = itemsList.reduce((total, itemList) => {
-    const quantity = itemList.quantity || 1;
-    const purchasedQuantity = Math.min(
-      itemList.purchased_quantity || 0,
-      quantity
-    );
-    const status = getItemStatus(itemList);
-
-    if (status === "FOUND") return total + quantity;
-    if (status === "NOT_FOUND") return total + purchasedQuantity;
-    return total + purchasedQuantity;
-  }, 0);
-  const pendingItems = itemsList.reduce((total, itemList) => {
-    const quantity = itemList.quantity || 1;
-    const purchasedQuantity = Math.min(
-      itemList.purchased_quantity || 0,
-      quantity
-    );
-
-    if (getItemStatus(itemList) !== "PENDING") return total;
-    return total + Math.max(quantity - purchasedQuantity, 0);
-  }, 0);
-  const notFoundItems = itemsList.reduce((total, itemList) => {
-    const quantity = itemList.quantity || 1;
-    const purchasedQuantity = Math.min(
-      itemList.purchased_quantity || 0,
-      quantity
-    );
-
-    if (getItemStatus(itemList) !== "NOT_FOUND") return total;
-    return total + Math.max(quantity - purchasedQuantity, 0);
-  }, 0);
-  const foundPercent = getPercent(foundItems, totalItems);
-  const pendingPercent = getPercent(pendingItems, totalItems);
-  const notFoundPercent = getPercent(notFoundItems, totalItems);
-  const isComplete = totalItems > 0 && pendingItems === 0;
-  const hasNotFoundCopy =
-    data.has_not_found_copy || Boolean(data.not_found_copy_list_id) || Boolean(createdNotFoundCopyListId);
-  const canCreateFromNotFound =
-    notFoundItems > 0 && pendingItems === 0 && !hasNotFoundCopy;
-
-  const mutationCreateFromNotFound = useMutation({
-    mutationFn: createListFromNotFound,
-    onSuccess: (response) => {
-      if (response.success === false) {
-        toast.error(response.message);
-      } else {
-        toast.success(response.message || "Lista creada correctamente");
-        setCreatedNotFoundCopyListId(response.list?.id || data.id);
-        onListCreated?.();
-      }
-    },
-  });
+  const isOnline = useOnlineStatus();
+  const queryClient = useQueryClient();
+  const currentUser = useAtomValue(user);
+  const [showCarryDialog, setShowCarryDialog] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const items = data.itemsList || [];
+  const summary = getShoppingSummary(items);
+  const isComplete = isShoppingComplete(items);
+  const hasCopy = copied || data.has_not_found_copy || Boolean(data.not_found_copy_list_id);
+  const canCarry = isComplete && summary.missing > 0 && !hasCopy;
+  const createdAt = new Date(data.createdAt);
+  const date = Number.isNaN(createdAt.getTime()) ? "" : new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric" }).format(createdAt);
+  const percent = (quantity) => summary.total ? quantity / summary.total * 100 : 0;
+  const onCarried = (response) => {
+    const receipt = response.carry || { target_list_id: response.list?.id };
+    setCopied(true);
+    writeOfflineCache(currentUser?.id, `list-carry:${data.id}`, receipt);
+    onListCreated?.(response);
+    toast((notice) => <span className="flex items-center gap-3 text-sm"><span>Lo que falta, guardado en «{response.list?.title || "otra lista"}»</span>{receipt.id && <button type="button" className="min-h-11 font-semibold text-blue-600" onClick={async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      const undone = await undoCarryMissingItems({ list_id: data.id, carry_id: receipt.id, clientMutationId: createMutationId() });
+      if (undone.success === false) { button.disabled = false; toast.error(undone.message); return; }
+      setCopied(false);
+      writeOfflineCache(currentUser?.id, `list-carry:${data.id}`, null);
+      queryClient.invalidateQueries({ queryKey: ["carryMissingOptions", data.id] });
+      queryClient.invalidateQueries({ queryKey: ["getListHome", data.home_id] });
+      queryClient.invalidateQueries({ queryKey: ["getList", receipt.target_list_id] });
+      onListCreated?.(undone);
+      toast.dismiss(notice.id);
+      toast.success("Traslado deshecho");
+    }}>Deshacer</button>}</span>, { duration: 8000 });
+  };
 
   return (
-    <>
-      <div className="grid grid-cols-10 gap-3 border-b-1 pb-5 last:border-0 border-[var(--color-primary)]">
-        <div className="col-span-6">
-          <p>{data.title}</p>
-          <p className="text-xs mt-1 font-thin">Creado el {outDate}</p>
-        </div>
-        <div className="col-span-4 grid grid-cols-2 gap-3" data-tour="list-card-actions">
-          <ButtonGeneral
-            data-tour="list-card-edit"
-            className="flex justify-center items-center"
-            type="button"
-            title="Editar lista"
-            ariaLabel="Editar lista"
-            children={<MdEditNote className="text-2xl text-white" />}
-            onClick={() => {
-              navigate(`/hogar/${data.home_id}/${data.id}/add`);
-            }}
-          />
-          <ButtonGeneral
-            data-tour="list-card-do"
-            type="button"
-            className="flex justify-center items-center"
-            title="Hacer la compra"
-            ariaLabel="Hacer la compra"
-            children={
-              <MdOutlineShoppingCartCheckout className="text-xl text-white" />
-            }
-            onClick={() => {
-              navigate(`/hogar/${data.home_id}/${data.id}/do`);
-            }}
-          />
-        </div>
-
-        <div className="col-span-full flex flex-col gap-2">
-          <div className="h-3 w-full overflow-hidden rounded-full bg-gray-100">
-            {totalItems > 0 && (
-              <div className="flex h-full w-full">
-                <div
-                  className="bg-green-500"
-                  style={{ width: `${foundPercent}%` }}
-                />
-                <div
-                  className="bg-amber-400"
-                  style={{ width: `${pendingPercent}%` }}
-                />
-                <div
-                  className="bg-red-500"
-                  style={{ width: `${notFoundPercent}%` }}
-                />
-              </div>
-            )}
-          </div>
-          {!isComplete && (
-            <div className="grid grid-cols-1 gap-2 text-xs md:grid-cols-3">
-              <span className="rounded-md bg-green-50 px-2 py-1 text-green-700">
-                Comprados: {foundItems}/{totalItems} ({foundPercent}%)
-              </span>
-              <span className="rounded-md bg-amber-50 px-2 py-1 text-amber-700">
-                Faltan: {pendingItems}/{totalItems} ({pendingPercent}%)
-              </span>
-              <span className="rounded-md bg-red-50 px-2 py-1 text-red-700">
-                No encontrados: {notFoundItems}/{totalItems} ({notFoundPercent}%)
-              </span>
-            </div>
-          )}
-          {totalItems === 0 && (
-            <p className="text-xs text-gray-500">Esta lista no tiene productos.</p>
-          )}
-        </div>
-
-        <div className="col-span-full">
-          {canCreateFromNotFound && (
-            <ButtonGeneral
-              className="w-full bg-red-600 hover:bg-red-600"
-              loading={mutationCreateFromNotFound.isPending}
-              children="Nueva lista con no encontrados"
-              onClick={() => {
-                mutationCreateFromNotFound.mutate({
-                  list_id: data.id,
-                  title: `No encontrados - ${data.title}`,
-                });
-              }}
-            />
-          )}
-        </div>
+    <article className="ux-list-card">
+      <div className="ux-list-card-heading"><div><h3>{data.title}</h3>{date && <p className="ux-list-card-date">Creada el {date}</p>}</div><span className={`ux-list-card-badge ${isComplete ? "is-done" : ""}`}>{isComplete ? "Finalizada" : summary.total ? "En curso" : "Vacía"}</span></div>
+      <div className="ux-list-card-progress" role="img" aria-label={`${summary.purchased} unidades compradas, ${summary.pending} pendientes y ${summary.missing} no compradas, de ${summary.total}`}>
+        <span className="is-purchased" style={{ width: `${percent(summary.purchased)}%` }} /><span className="is-pending" style={{ width: `${percent(summary.pending)}%` }} /><span className="is-missing" style={{ width: `${percent(summary.missing)}%` }} />
       </div>
-    </>
+      {summary.total ? <div className="ux-list-card-summary"><span>{summary.purchased} {summary.purchased === 1 ? "comprada" : "compradas"}</span><span>{summary.pending} {summary.pending === 1 ? "pendiente" : "pendientes"}</span><span>{summary.missing} {summary.missing === 1 ? "no comprada" : "no compradas"}</span></div> : <p className="ux-list-card-empty">Añade productos para preparar la compra.</p>}
+      <div className="ux-list-card-actions" data-tour="list-card-actions"><Link data-tour="list-card-do" to={`/hogar/${data.home_id}/${data.id}/do`} className="ux-list-card-primary"><MdOutlineShoppingCartCheckout aria-hidden="true" /> Comprar</Link><Link data-tour="list-card-edit" to={`/hogar/${data.home_id}/${data.id}/add`} className="ux-list-card-secondary"><MdEditNote aria-hidden="true" /> Preparar</Link></div>
+      {canCarry && <button type="button" className="ux-list-card-follow-up" disabled={!isOnline} title={isOnline ? "Preparar siguiente compra" : "Preparar la siguiente compra necesita conexión"} onClick={() => setShowCarryDialog(true)}>Continuar con lo no comprado</button>}
+      {hasCopy && summary.missing > 0 && <p className="ux-list-card-receipt">Siguiente compra preparada</p>}
+      {showCarryDialog && <CarryMissingDialog hogar_id={data.home_id} list_id={data.id} items={items} sourceTitle={data.title} onClose={() => setShowCarryDialog(false)} onCarried={onCarried} />}
+    </article>
   );
 }

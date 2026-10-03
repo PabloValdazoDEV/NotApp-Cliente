@@ -1,3 +1,8 @@
+import AuthLayout from "../components/Auth/AuthLayout";
+import AuthField from "../components/Auth/AuthField";
+import PasswordInput from "../components/Auth/PasswordInput";
+import PasswordRules from "../components/Auth/PasswordRules";
+import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import {
@@ -63,6 +68,7 @@ export default function RegisterSpecial() {
 
       setMessageInfo(response.message);
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -79,6 +85,7 @@ export default function RegisterSpecial() {
       }
       setMessageInfo(response.message);
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -94,6 +101,7 @@ export default function RegisterSpecial() {
       }
       setMessageInfo(response.message);
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -115,13 +123,15 @@ export default function RegisterSpecial() {
     },
   });
 
+  const checkToken = mutationCheckToken.mutate;
+
   useEffect(() => {
     if (!token) {
-      console.log("no hay");
       navigate("/login");
+      return;
     }
-    mutationCheckToken.mutate(token);
-  }, []);
+    checkToken(token);
+  }, [checkToken, navigate, token]);
 
   const password = watch("password");
 
@@ -133,10 +143,10 @@ export default function RegisterSpecial() {
 
     setValidation((prev) => ({
       ...prev,
-      pass7: pass7.test(password),
-      passAZ: passAZ.test(password),
-      passN: passN.test(password),
-      passC: passC.test(password),
+      pass7: pass7.test(password || ""),
+      passAZ: passAZ.test(password || ""),
+      passN: passN.test(password || ""),
+      passC: passC.test(password || ""),
     }));
   }, [password]);
 
@@ -164,158 +174,32 @@ export default function RegisterSpecial() {
     mutationClaim.mutate(token);
   };
   return (
-    <>
-      <div className="max-w-80 mx-auto items-center min-h-screen flex flex-col">
-        <div className="flex flex-grow container w-auto gap-8 items-center">
-          <div className="w-full">
-            <h2 className="text-2xl font-bold mb-6 text-center">Registro</h2>
-            {userContext ? (
-              <div className="space-y-5 text-center">
-                <p>
-                  Ya tienes una sesión iniciada como {userContext.email}.
-                </p>
-                {messageInfo && (
-                  <div className="text-center bg-red-400 px-4 py-2 rounded-md">
-                    <p className="text-white font-medium">{messageInfo}</p>
-                  </div>
-                )}
-                <ButtonGeneral
-                  loading={loadingAnimation}
-                  onClick={onClaimInvitation}
-                  children="Vincular invitación a esta cuenta"
-                  className="text-white w-full"
-                />
-                <p className="text-xs text-gray-500">
-                  Si esta no es la cuenta correcta, cierra sesión y vuelve a
-                  abrir el enlace de invitación.
-                </p>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleSubmit(onSubmit)}
-                className="space-y-6 flex flex-col justify-center"
-              >
-              {messageInfo && (
-                <div className={`text-center bg-red-400 px-4 py-2 rounded-md`}>
-                  <p className=" text-white font-medium ">{messageInfo}</p>
-                </div>
-              )}
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Nombre"
-                  type="text"
-                  id="name"
-                  name="name"
-                  {...register("name", { required: true })}
-                />
-                {errors.name && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Email"
-                  type="email"
-                  id="email"
-                  name="email"
-                  {...register("email", { required: true })}
-                  readOnly={Boolean(invitedEmail)}
-                  className={invitedEmail ? "bg-gray-100 text-gray-500" : ""}
-                />
-                {errors.email && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Contraseña"
-                  type={showPassword ? "text" : "password"}
-                  id="password"
-                  name="password"
-                  autoComplete="new-password"
-                  {...register("password", {
-                    required: true,
-                    pattern: {
-                      value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                    },
-                  })}
-                />
-                {errors.password?.type === "required" && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center hover:scale-105"
-                >
-                  {showPassword ? "🙊" : "🙈"}
-                </button>
-              </div>
-              <div>
-                <h4>La contraseña debe contener lo siguiente:</h4>
-                <ul>
-                  <li
-                    className={` ${
-                      validation.pass7 ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Tener al menos 7 caracteres
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passAZ ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir una letra mayúscula
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passN ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir al menos un número
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passC ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir al menos un carácter especial
-                  </li>
-                </ul>
-              </div>
-              <ButtonGeneral
-                loading={loadingAnimation}
-                children={"Registrar"}
-                type="submit"
-                className="text-white"
-              />
-              </form>
-            )}
-            {!userContext && Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && (
-              <div className="mt-6 flex flex-col items-center gap-3">
-                <span className="text-sm text-gray-500">
-                  O acepta la invitación con
-                </span>
-                <GoogleSignInButton
-                  onCredential={onGoogleCredential}
-                  disabled={loadingAnimation}
-                />
-                <p className="text-xs text-center text-gray-500">
-                  Si el correo de Google es diferente al de la invitación, el
-                  enlace de invitación autoriza a asociar ambas cuentas.
-                </p>
-              </div>
-            )}
-          </div>
+    <AuthLayout title="Te han invitado a un hogar" subtitle="Crea tu cuenta para aceptar la invitación." footer={!userContext && <p>¿Ya tienes cuenta? <a href="/login">Iniciar sesión</a> y volver al enlace de invitación.</p>}>
+      <AuthMessage message={messageInfo} />
+      {userContext ? (
+        <div className="notapp-auth-claim">
+          <p className="notapp-auth-info">Tienes una sesión iniciada como <strong>{userContext.email}</strong>.</p>
+          <ButtonGeneral loading={loadingAnimation} onClick={onClaimInvitation} className="notapp-auth-primary">Aceptar con esta cuenta</ButtonGeneral>
+          <p className="notapp-auth-caption">Si esta no es la cuenta correcta, cierra sesión y vuelve a abrir el enlace de invitación.</p>
         </div>
-      </div>
-    </>
+      ) : (
+        <>
+          <form onSubmit={handleSubmit(onSubmit)}>
+            <AuthField label="Nombre" id="name" error={errors.name && "El nombre es obligatorio"}>
+              <InputGeneral placeholder="Cómo te llamas" autoComplete="name" {...register("name", { required: true })} />
+            </AuthField>
+            <AuthField label="Correo electrónico" id="email" error={errors.email && "El correo es obligatorio"}>
+              <InputGeneral placeholder="tu@email.com" type="email" autoComplete="email" readOnly={Boolean(invitedEmail)} {...register("email", { required: true })} />
+            </AuthField>
+            <AuthField label="Contraseña" id="password" error={errors.password && "Revisa los requisitos de la contraseña"}>
+              <PasswordInput show={showPassword} onToggle={() => setShowPassword(!showPassword)} placeholder="Crea una contraseña" autoComplete="new-password" {...register("password", { required: true, pattern: { value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm } })} />
+            </AuthField>
+            <PasswordRules validation={validation} />
+            <ButtonGeneral loading={loadingAnimation} type="submit">Crear cuenta y unirme</ButtonGeneral>
+          </form>
+          {Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && <><div className="notapp-auth-separator">o continúa con</div><div className="notapp-auth-google"><GoogleSignInButton onCredential={onGoogleCredential} disabled={loadingAnimation} /></div></>}
+        </>
+      )}
+    </AuthLayout>
   );
 }

@@ -1,3 +1,4 @@
+import "../components/Auth/AccountLook.css";
 import { useAtomValue, useSetAtom } from "jotai";
 import { fetchUser, user } from "../store/userAtom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ export default function Profile() {
   const [modalEdit, setModalEdit] = useState(false);
   const [modalDeleteAccount, setModalDeleteAccount] = useState(false);
 
-  const { data, error, isLoading } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: ["getProfile", userContext.id],
     queryFn: () => {
       return getProfile(userContext.id);
@@ -120,8 +121,8 @@ export default function Profile() {
   if (isLoading) {
     return <ProfileSkeleton />;
   }
-  if (error) {
-    navigate(-1);
+  if (error || !data?.user) {
+    return <section className="notapp-profile-error"><h1>Tu perfil</h1><p>No se ha podido cargar tu información.</p><ButtonSecondary onClick={() => refetch()}>Volver a intentar</ButtonSecondary></section>;
   }
 
   const premiumHomes = data?.premium_homes;
@@ -132,64 +133,27 @@ export default function Profile() {
 
   return (
     <>
-      <div className="flex flex-col w-full justify-center items-center gap-5">
-        <div className="mt-2 w-40 h-40 mx-auto rounded-full overflow-hidden">
-          <img
-            src={`${
-                userContext.image
-                  ? `https://res.cloudinary.com/${
-                      import.meta.env.VITE_NAME_CLOUDINARY
-                    }/image/upload/f_auto,q_auto,w_500/${data.user.image}`
-                  : "/Avatar.png"
-              }`}
-            alt="Preview imagen perfil"
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <div className="md:w-124 grid md:grid-cols-2 gap-5">
-          <h2 className="col-span-1 md:col-span-2 text-center">
-            Datos Personales
-          </h2>
-          <div className="w-full flex flex-col gap-1 col-span-1">
-            <p>Nombre completo: </p>
-            <p className="h-12 px-4 flex items-center rounded-lg border border-gray-200 bg-gray-50 text-gray-900">
-              {data?.user.name}
-            </p>
-          </div>
-          <div className="w-full flex flex-col gap-1 col-span-1">
-            <p>Correo electronico: </p>
-            <p className="h-12 px-4 flex items-center rounded-lg border border-gray-200 bg-gray-50 text-gray-900">
-              {data?.user.email}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap justify-center gap-3">
-          <ButtonGeneral
-            type="button"
-            children={"Editar perfil"}
-            className="text-white"
-            onClick={() => {
-              setModalEdit(true);
-            }}
-          />
-          <ButtonSecondary
-            type="button"
-            onClick={() => {
-              localStorage.setItem(ONBOARDING_REPLAY_KEY, "true");
-              window.dispatchEvent(new Event("notapp:onboarding:replay"));
-              navigate("/home");
-            }}
-          >
-            Ver tutorial
-          </ButtonSecondary>
-        </div>
-      </div>
-      <section className="mx-auto mt-8 flex w-full max-w-4xl flex-col gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <main className="notapp-profile-page">
+        <header className="notapp-profile-heading">
+          <div><h1>Mi perfil</h1><p>Tu cuenta, tus hogares y las invitaciones que recibes.</p></div>
+          <ButtonGeneral type="button" onClick={() => setModalEdit(true)}>Editar perfil</ButtonGeneral>
+        </header>
+        <section className="notapp-profile-hero">
+          <img src={data.user.image ? `https://res.cloudinary.com/${CLOUDINARY_NAME}/image/upload/f_auto,q_auto,w_200/${data.user.image}` : "/Avatar.png"} alt={`Foto de ${data.user.name}`} />
+          <div><h2>{data.user.name}</h2><p>{data.user.email}</p><span className="notapp-account-plan-badge">{premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Free"}</span></div>
+        </section>
+        <div className="notapp-profile-grid">
+          <section className="notapp-profile-personal">
+            <h2>Datos personales</h2>
+            <dl><div><dt>Nombre</dt><dd>{data.user.name}</dd></div><div><dt>Correo electrónico</dt><dd>{data.user.email}</dd></div></dl>
+            <p>Puedes cambiar tus datos y tu foto en Editar perfil.</p>
+          </section>
+      <section className="notapp-profile-plan">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold text-gray-950">Plan</h2>
             <p className="text-sm text-gray-600">
-              {premiumHomes?.effective_plan || "FREE"}
+              {premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Free"}
               {premiumHomes?.premium_expires_at
                 ? ` hasta ${formatDate(premiumHomes.premium_expires_at)}`
                 : ""}
@@ -205,12 +169,12 @@ export default function Profile() {
 
         {!canManagePremium && (
           <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
-            Tu cuenta esta en plan free.
+            Tu cuenta tiene el plan Free.
           </p>
         )}
 
         {canManagePremium && (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="notapp-premium-homes">
             {premiumHomesRows.length === 0 && (
               <p className="text-sm text-gray-600">
                 No tienes hogares donde puedas gestionar premium.
@@ -318,41 +282,22 @@ export default function Profile() {
           </div>
         )}
       </section>
-      <hr id="invitaciones" className="border-1 w-2/3 my-7 mx-auto" />
-      <h2 className="text-center mb-3" id="invitations">
-        Invitaciones
-      </h2>
-
-      <div className="flex flex-col gap-5">
-        {data.user?.invitations.length === 0 ? (
-          <p className="text-center">No tienes invitaciones</p>
-        ) : (
-          data?.user?.invitations.map((invitation, i) => {
-            return <CardInvitation key={i} data={invitation} />;
-          })
-        )}
-        {}
-      </div>
-      <section className="mx-auto mt-8 flex w-full max-w-4xl flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-bold text-red-700">Eliminar cuenta</h2>
-          <p className="text-sm text-red-700">
-            Borra tu perfil y tus datos personales. Los hogares compartidos se
-            quedan con otro owner, y los hogares donde estes solo se borran por
-            completo.
-          </p>
-          <p className="text-sm text-red-700">
-            Cuando termine, te enviaremos un correo de confirmacion.
-          </p>
         </div>
-        <ButtonGeneral
-          type="button"
-          className="w-fit bg-red-600 hover:bg-red-700"
-          onClick={() => setModalDeleteAccount(true)}
-        >
-          Eliminar cuenta
-        </ButtonGeneral>
-      </section>
+        <section className="notapp-profile-invitations" id="invitaciones">
+          <header><div><h2 id="invitations">Invitaciones</h2><p>Únete a los hogares que comparten contigo.</p></div><span>{data.user.invitations?.length || 0}</span></header>
+          <div className="notapp-invitation-list">
+            {!data.user.invitations?.length ? <div className="notapp-account-empty"><h3>Todo al día</h3><p>No tienes invitaciones pendientes.</p></div> : data.user.invitations.map((invitation) => <CardInvitation key={invitation.id} data={invitation} />)}
+          </div>
+        </section>
+        <section className="notapp-profile-tutorial">
+          <div><h2>¿Quieres repasar cómo funciona?</h2><p>Vuelve al tutorial y practica en su hogar de prueba.</p></div>
+          <ButtonSecondary type="button" onClick={() => { localStorage.setItem(ONBOARDING_REPLAY_KEY, "true"); window.dispatchEvent(new Event("notapp:onboarding:replay")); navigate("/home"); }}>Ver tutorial</ButtonSecondary>
+        </section>
+        <section className="notapp-profile-danger">
+          <div><h2>Eliminar cuenta</h2><p>Borra tu perfil y tus datos personales. Los hogares compartidos se quedan con otro propietario; los hogares donde estás solo se eliminan. Te enviaremos un correo de confirmación.</p></div>
+          <ButtonSecondary type="button" onClick={() => setModalDeleteAccount(true)}>Eliminar cuenta</ButtonSecondary>
+        </section>
+      </main>
       {modalEdit && (
         <ModalEditProfile
           clickClose={() => {

@@ -1,3 +1,5 @@
+import "../Auth/AccountLook.css";
+import toast from "react-hot-toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHomeInvitation } from "../../api/home";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
@@ -15,6 +17,7 @@ export default function CardInvitation({ data }) {
     data: dataQuery,
     isLoading,
     error,
+    refetch,
   } = useQuery({
     queryKey: ["getHomeInvitation", data.home_id],
     queryFn: () => {
@@ -23,13 +26,16 @@ export default function CardInvitation({ data }) {
   });
   const mutation = useMutation({
     mutationFn: updateInvitation,
-    onSuccess: () => {
+    onError: () => toast.error("No se ha podido actualizar la invitación"),
+    onSuccess: (response) => {
+      if (response?.success === false) { toast.error(response.message); return; }
       fetchUserContext();
       queryClient.invalidateQueries();
     },
   });
 
   const onSubmit = (valueInvitation) => {
+    if (mutation.isPending) return;
     mutation.mutate({ id_invitation: data.id, accept: valueInvitation });
   };
 
@@ -61,57 +67,23 @@ export default function CardInvitation({ data }) {
 
 
   if (isLoading) {
-    return <SkeletonBlock className="h-36 w-full rounded-xl" />;
+    return <SkeletonBlock className="h-24 w-full rounded-xl" />;
   }
-  if (error) {
-    return <p>Error al cargar la invitación</p>;
+  if (error || !dataQuery?.id) {
+    return <div className="notapp-invitation-card"><div className="notapp-invitation-copy"><h3>Invitación pendiente</h3><p>No se ha podido cargar el hogar.</p></div><ButtonSecondary onClick={() => refetch()}>Volver a intentar</ButtonSecondary></div>;
   }
   return (
-    <>
-      <div className="group bg-white p-4 rounded-xl shadow-sm hover:shadow-md hover:border-(--color-primary)/30 transition-all duration-300">
-        <div className="flex flex-col md:flex-row gap-5 items-start md:items-center">
-          {dataQuery?.image && (
-            <img
-              src={`https://res.cloudinary.com/${
-                import.meta.env.VITE_NAME_CLOUDINARY
-              }/image/upload/f_auto,q_auto,w_500/${dataQuery?.image}`}
-              alt="Preview imagen hogar"
-              className="w-full md:w-48 h-32 md:h-28 rounded-lg object-cover shrink-0 shadow-inner"
-            />
-          )}
-          <div className="flex-1 flex flex-col gap-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs text-text-(--color-seconday)">
-                {data.home_id == dataQuery.id && timeAgo(data.createdAt)}
-              </span>
-            </div>
-            <h3 className="text-lg md:text-xl font-bold text-text-main truncate">
-              {dataQuery?.name}
-            </h3>
-            <div className="flex items-center gap-2 text-sm text-text-(--color-seconday) mt-1">
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-sm"><FaUserGroup /></span>{dataQuery?.members.length === 1 ? `1 Miembro` : `${dataQuery?.members.length} Miembros` }
-              </span>
-            </div>
-          </div>
-          <div className="w-full md:w-auto flex md:flex-col lg:flex-row gap-3 mt-2 md:mt-0 justify-end">
-            <ButtonSecondary
-              children="Rechazar"
-              onClick={() => {
-                onSubmit(false);
-              }}
-              className="border border-gray-300 w-full"
-            />
-            <ButtonGeneral
-              children="Aceptar"
-              onClick={() => {
-                onSubmit(true);
-              }}
-              className="border border-gray-300 w-full"
-            />
-          </div>
-        </div>
+    <article className="notapp-invitation-card">
+      {dataQuery.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataQuery.image}`} alt={`Foto de ${dataQuery.name}`} className="notapp-invitation-photo" /> : <span className="notapp-invitation-photo" aria-hidden="true">{dataQuery.name?.trim()?.charAt(0)?.toUpperCase() || "H"}</span>}
+      <div className="notapp-invitation-copy">
+        <span>{data.home_id === dataQuery.id && timeAgo(data.createdAt)}</span>
+        <h3>{dataQuery.name}</h3>
+        <p><FaUserGroup aria-hidden="true" />{dataQuery.members?.length || 0} {dataQuery.members?.length === 1 ? "miembro" : "miembros"}</p>
       </div>
-    </>
+      <div className="notapp-invitation-actions">
+        <ButtonSecondary type="button" disabled={mutation.isPending} loading={mutation.isPending && mutation.variables?.accept === false} onClick={() => onSubmit(false)}>Rechazar</ButtonSecondary>
+        <ButtonGeneral type="button" disabled={mutation.isPending} loading={mutation.isPending && mutation.variables?.accept === true} onClick={() => onSubmit(true)}>Aceptar</ButtonGeneral>
+      </div>
+    </article>
   );
 }

@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useState } from "react";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
@@ -28,10 +29,10 @@ export default function ModalDeleteAccount({
   };
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-[color:var(--color-primary)]/10 px-4 backdrop-blur-sm">
+    <ModalFrame title="Eliminar cuenta" onClose={onClose} busy={loading} mode="legacy">
       <form
         onSubmit={handleSubmit}
-        className="flex w-full max-w-md flex-col gap-5 rounded-lg bg-white p-6 shadow-lg"
+        className="notapp-delete-panel flex w-full max-w-md flex-col gap-5 rounded-lg bg-white p-6 shadow-lg"
       >
         <div className="flex flex-col gap-2">
           <h2 className="text-xl font-bold text-red-700">Eliminar cuenta</h2>
@@ -102,6 +103,6 @@ export default function ModalDeleteAccount({
           </ButtonGeneral>
         </div>
       </form>
-    </div>
+    </ModalFrame>
   );
 }

@@ -29,7 +29,7 @@ export default function StarterProductsPicker({
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+    <section className="notapp-starter-picker flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-bold text-gray-900">Productos iniciales</p>

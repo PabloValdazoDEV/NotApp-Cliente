@@ -1,3 +1,5 @@
+import ModalGeneral from "./ModalGeneral";
+import ModalFrame from "./ModalFrame";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +13,7 @@ import InputSelect from "../Input/InputSelect";
 export default function ModalEditMember({ data, clickClose }) {
   const queryClient = useQueryClient();
   const [loadingAnimation, setLoadingAnimation] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const {
     handleSubmit,
@@ -23,6 +26,7 @@ export default function ModalEditMember({ data, clickClose }) {
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
+        return;
       } else {
         toast.success(data.message);
       }
@@ -30,6 +34,7 @@ export default function ModalEditMember({ data, clickClose }) {
       setLoadingAnimation(false)
       clickClose()
     },
+    onError: () => toast.error("No se ha podido actualizar el miembro"),
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -39,6 +44,7 @@ export default function ModalEditMember({ data, clickClose }) {
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
+        return;
       } else {
         toast.success(data.message);
       }
@@ -46,6 +52,7 @@ export default function ModalEditMember({ data, clickClose }) {
       setLoadingAnimation(false)
        clickClose()
     },
+    onError: () => toast.error("No se ha podido actualizar el miembro"),
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -66,7 +73,8 @@ export default function ModalEditMember({ data, clickClose }) {
   }, [data, setValue]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40  backdrop-blur-sm transition-opacity p-4">
+    <>
+    <ModalFrame title="Editar miembro" onClose={clickClose} busy={loadingAnimation} mode="legacy">
       <form
         className="relative w-full max-w-[600px] flex flex-col bg-white  rounded-2xl shadow-2xl transform transition-all max-h-[90vh]"
         onSubmit={handleSubmit(onSubmit)}
@@ -76,6 +84,9 @@ export default function ModalEditMember({ data, clickClose }) {
             Editar miembro
           </h1>
           <button
+            type="button"
+            aria-label="Cerrar ventana"
+            disabled={loadingAnimation}
             className="p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100  transition-colors focus:outline-none focus:ring-2 focus:ring-(--color-primary)/50"
             onClick={() => {
               clickClose();
@@ -89,7 +100,7 @@ export default function ModalEditMember({ data, clickClose }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 custom-scrollbar">
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-gray-700 ">
+              <label htmlFor="role" className="text-sm font-medium text-gray-700 ">
                 Rol de {data.user.name} <span className="text-red-500">*</span>
               </label>
               <InputSelect
@@ -112,9 +123,7 @@ export default function ModalEditMember({ data, clickClose }) {
               children="Eliminar miembro"
               className="text-red-500 w-42"
               onClick={() => {
-                if (loadingAnimation) return;
-                setLoadingAnimation(true);
-                mutationDeleteMember.mutate(data.id);
+                setConfirmDelete(true);
               }}
             />
           </div>
@@ -134,6 +143,8 @@ export default function ModalEditMember({ data, clickClose }) {
           />
         </div>
       </form>
-    </div>
+    </ModalFrame>
+    {confirmDelete && <ModalGeneral titulo={`Eliminar a ${data.user.name}`} text="Esta persona dejará de acceder a las listas y los productos del hogar." textBtnGreen="Cancelar" textBtnRed="Eliminar miembro" loading={loadingAnimation} onClickGreen={() => setConfirmDelete(false)} onClickRed={() => { if (loadingAnimation) return; setLoadingAnimation(true); mutationDeleteMember.mutate(data.id); }} />}
+    </>
   );
 }

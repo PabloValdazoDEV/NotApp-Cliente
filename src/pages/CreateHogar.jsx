@@ -82,15 +82,16 @@ export default function CreateHogar() {
     <>
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="flex flex-col w-full justify-center items-center gap-5"
+        className="ux-create-home-page flex flex-col w-full justify-center items-center gap-5"
       >
+        <div className="ux-page-heading"><div><p className="ux-eyebrow">Tus espacios</p><h1>Crear hogar</h1><p>Elige una foto y un nombre para compartirlo.</p></div></div>
         <div
-          className="w-40 h-40 bg-cover bg-center rounded-full relative"
+          className="ux-create-home-photo bg-cover bg-center relative"
           style={{
             backgroundImage: `url(${filePreview ? filePreview : "/IMG.jpg"})`,
           }}
         >
-          <div className="w-full h-full bg-white/30 transition-all duration-300 absolute rounded-full flex justify-center items-center text-4xl">
+          <div className="w-full h-full bg-white/30 absolute rounded-xl flex justify-center items-center text-4xl" aria-hidden="true">
             +
           </div>
         </div>

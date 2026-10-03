@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,11 +68,11 @@ export default function ModalEditProfile({ clickClose }) {
     setLoadingAnimation(true);
     mutationProfile.mutate({
       ...formData,
+      name: formData.name.trim() || profileData?.user.name,
       user_id: userContext.id,
       file: imageDelete ? null : formData?.file[0],
       imageDelete,
     });
-    setImageDelete(false);
   };
   const watchedFile = watch("file");
   const [file] = watch(["file"]);
@@ -93,7 +94,7 @@ export default function ModalEditProfile({ clickClose }) {
     clickClose();
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40  backdrop-blur-sm transition-opacity p-4">
+    <ModalFrame title="Editar perfil" onClose={clickClose} busy={loadingAnimation} mode="legacy">
       {/* <!-- Modal Container --> */}
       <form
         className="relative w-full max-w-[600px] flex flex-col bg-white  rounded-2xl shadow-2xl transform transition-all max-h-[90vh]"
@@ -102,9 +103,12 @@ export default function ModalEditProfile({ clickClose }) {
         {/* <!-- Header --> */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100  shrink-0">
           <h1 className="text-xl font-bold tracking-tight text-gray-900 ">
-            Editando perfil de Nombre
+            Editar perfil
           </h1>
           <button
+            type="button"
+            aria-label="Cerrar ventana"
+            disabled={loadingAnimation}
             className="p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100  transition-colors focus:outline-none focus:ring-2 focus:ring-(--color-primary)/50"
             onClick={() => {
               clickClose();
@@ -120,7 +124,7 @@ export default function ModalEditProfile({ clickClose }) {
           <div className="flex flex-col gap-6">
             {/* <!-- Product Name Field --> */}
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-gray-700 ">
+              <label htmlFor="name" className="text-sm font-medium text-gray-700 ">
                 Nombre completo <span className="text-red-500">*</span>
               </label>
               <InputGeneral
@@ -133,11 +137,13 @@ export default function ModalEditProfile({ clickClose }) {
               )}
             </div>
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-gray-700 ">
-                Correo electronico <span className="text-red-500">*</span>
+              <label htmlFor="email" className="text-sm font-medium text-gray-700 ">
+                Correo electrónico <span className="text-red-500">*</span>
               </label>
               <InputGeneral
                 id="email"
+                type="email"
+                autoComplete="email"
                 placeholder="Ej. juanpablo@gmail.com"
                 {...register("email", { required: true })}
               />
@@ -219,6 +225,6 @@ export default function ModalEditProfile({ clickClose }) {
         </div>
         {/* </div> */}
       </form>
-    </div>
+    </ModalFrame>
   );
 }

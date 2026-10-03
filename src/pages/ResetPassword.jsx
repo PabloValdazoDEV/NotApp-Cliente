@@ -1,3 +1,8 @@
+import AuthLayout from "../components/Auth/AuthLayout";
+import AuthField from "../components/Auth/AuthField";
+import PasswordInput from "../components/Auth/PasswordInput";
+import PasswordRules from "../components/Auth/PasswordRules";
+import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryResetPassword, tryCheckToken } from "../api/auth";
@@ -48,6 +53,7 @@ export default function ResetPassword() {
         setMessageInfo(response.message);
       }
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -69,7 +75,7 @@ export default function ResetPassword() {
   useEffect(() => {
     if (password) {
       setValue("password", password.trim());
-      setValue("passwordConfirm", passwordConfirm.trim());
+      setValue("passwordConfirm", (passwordConfirm || "").trim());
     }
 
     const pass7 = /^.{7,}$/;
@@ -79,22 +85,23 @@ export default function ResetPassword() {
 
     setValidation((prev) => ({
       ...prev,
-      pass7: pass7.test(password),
-      passAZ: passAZ.test(password),
-      passN: passN.test(password),
-      passC: passC.test(password),
-      passwordConfirm: password === passwordConfirm,
+      pass7: pass7.test(password || ""),
+      passAZ: passAZ.test(password || ""),
+      passN: passN.test(password || ""),
+      passC: passC.test(password || ""),
+      passwordConfirm: Boolean(password) && password === passwordConfirm,
     }));
-  }, [password, passwordConfirm]);
+  }, [password, passwordConfirm, setValue]);
+
+  const checkToken = mutationCheckToken.mutate;
 
   useEffect(() => {
-    console.log(token);
     if (!token) {
-      console.log("no hay");
       navigate("/login");
+      return;
     }
-    mutationCheckToken.mutate(token);
-  }, []);
+    checkToken(token);
+  }, [checkToken, navigate, token]);
 
   const onSubmit = (data) => {
     if (loadingAnimation) return;
@@ -107,121 +114,19 @@ export default function ResetPassword() {
     mutation.mutate({ data, token });
   };
   return (
-    <>
-      <div className="max-w-80 mx-auto items-center min-h-screen flex flex-col">
-        <div className="flex flex-grow container w-auto gap-8 items-center">
-          <div className="w-full">
-            <h2 className="text-2xl font-bold mb-6 text-center">
-              Restablecer contraseña
-            </h2>
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              className="space-y-6 flex flex-col justify-center"
-            >
-              {messageInfo && (
-                <div className={`text-center bg-red-400 px-4 py-2 rounded-md`}>
-                  <p className=" text-white font-medium ">{messageInfo}</p>
-                </div>
-              )}
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Contraseña"
-                  type={showPassword ? "text" : "password"}
-                  id="password"
-                  name="password"
-                  autoComplete="new-password"
-                  {...register("password", {
-                    required: true,
-                    pattern: {
-                      value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                    },
-                  })}
-                />
-                {errors.password?.type === "required" && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center hover:scale-105"
-                >
-                  {showPassword ? "🙊" : "🙈"}
-                </button>
-              </div>
-              <div>
-                <h4>La contraseña debe contener lo siguiente:</h4>
-                <ul>
-                  <li
-                    className={` ${
-                      validation.pass7 ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Tener al menos 7 caracteres
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passAZ ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir una letra mayúscula
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passN ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir al menos un número
-                  </li>
-                  <li
-                    className={` ${
-                      validation.passC ? "text-green-500" : "text-red-500"
-                    } text-sm`}
-                  >
-                    Incluir al menos un carácter especial
-                  </li>
-                </ul>
-              </div>
-              <div className=" relative">
-                <InputGeneral
-                  placeholder="Confirmación de Contraseña"
-                  type="password"
-                  id="passwordConfirm"
-                  name="passwordConfirm"
-                  autoComplete="new-password"
-                  {...register("passwordConfirm", {
-                    required: true,
-                    pattern: {
-                      value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                    },
-                  })}
-                />
-                {errors.passwordConfirm?.type === "required" && (
-                  <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                    Campo obligatorio
-                  </p>
-                )}
-              </div>
-              <a
-                className="text cursor-pointer hover:text-[color:var(--color-primary)] hover:scale-102 no-underline"
-                onClick={() => {
-                  navigate("/login");
-                }}
-              >
-                Volver al login
-              </a>
-
-              <ButtonGeneral
-                loading={loadingAnimation}
-                children={"Cambiar contraseña"}
-                type="submit"
-                className="text-white"
-              />
-            </form>
-          </div>
-        </div>
-      </div>
-    </>
+    <AuthLayout title="Nueva contraseña" subtitle="Elige una contraseña para recuperar el acceso a tu cuenta.">
+      <AuthMessage message={messageInfo} />
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <AuthField label="Contraseña" id="password" error={errors.password && "Revisa los requisitos de la contraseña"}>
+          <PasswordInput show={showPassword} onToggle={() => setShowPassword(!showPassword)} placeholder="Nueva contraseña" autoComplete="new-password" {...register("password", { required: true, pattern: { value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm } })} />
+        </AuthField>
+        <PasswordRules validation={validation} />
+        <AuthField label="Repite la contraseña" id="passwordConfirm" error={errors.passwordConfirm && "Confirma la contraseña"}>
+          <InputGeneral placeholder="Repite la nueva contraseña" type={showPassword ? "text" : "password"} autoComplete="new-password" {...register("passwordConfirm", { required: true, pattern: { value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm } })} />
+        </AuthField>
+        <ButtonGeneral loading={loadingAnimation} type="submit">Guardar contraseña</ButtonGeneral>
+        <button type="button" className="notapp-auth-link" onClick={() => navigate("/login")}>Volver a iniciar sesión</button>
+      </form>
+    </AuthLayout>
   );
 }

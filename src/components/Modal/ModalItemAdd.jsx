@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import ModalFrame from "./ModalFrame";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import InputGeneral from "../Input/InputGeneral";
@@ -12,6 +13,7 @@ import ModalItem from "./ModalItem";
 import { getPaginatedRows, getPaginationMeta } from "../../utils/pagination";
 import { ListSkeleton } from "../Skeleton/Skeleton";
 import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
+import { createMutationId } from "../../utils/offlineShopping";
 import {
   MdAdd,
   MdOutlineAddShoppingCart,
@@ -39,6 +41,7 @@ export default function ModalItemAdd({
   const [quantities, setQuantities] = useState({});
   const [modalCreateProduct, setModalCreateProduct] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState([]);
+  const mutationIdsRef = useRef(new Map());
   const excludedItemIds = useMemo(
     () => [...new Set([...existingItemIds, ...addedItemIds].filter(Boolean))],
     [addedItemIds, existingItemIds]
@@ -78,7 +81,14 @@ export default function ModalItemAdd({
         };
       }
 
-      return addItemToList(data);
+      const key = `${data.list_id || list_id}:${data.item_id}`;
+      if (!mutationIdsRef.current.has(key)) {
+        mutationIdsRef.current.set(key, createMutationId());
+      }
+      return addItemToList({
+        ...data,
+        clientMutationId: data.clientMutationId || mutationIdsRef.current.get(key),
+      });
     },
     onSuccess: (data, variables) => {
       if (data.success === false) {
@@ -155,7 +165,7 @@ export default function ModalItemAdd({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm transition-opacity p-4">
+      <ModalFrame title="Añadir producto" onClose={onClickClosed} busy={mutationAddItem.isPending} mode="legacy" className="notapp-add-picker">
         <div className="relative w-full max-w-[640px] flex flex-col bg-white rounded-2xl shadow-2xl max-h-[90vh]">
           <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
             <h1 className="text-xl font-semibold tracking-tight text-gray-900">
@@ -173,7 +183,7 @@ export default function ModalItemAdd({
           <div className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar sm:px-5">
             <div className="flex w-full flex-row items-center gap-2">
               <InputGeneral
-                placeholder="Nombre del Pro..."
+                placeholder="Buscar un producto…"
                 id="nameFindItem"
                 name="nameFindItem"
                 value={searchValue}
@@ -184,7 +194,7 @@ export default function ModalItemAdd({
                 onClick={onSubmitClearParams}
                 aria-label="Limpiar búsqueda"
                 title="Limpiar búsqueda"
-                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
+                className="notapp-picker-clear h-12 shrink-0 rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-600 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
               >
                 Borrar
               </button>
@@ -353,7 +363,7 @@ export default function ModalItemAdd({
             </div>
           )}
         </div>
-      </div>
+      </ModalFrame>
       {modalCreateProduct && (
         <ModalItem
           initialName={searchName}

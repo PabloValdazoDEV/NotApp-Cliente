@@ -1,324 +1,177 @@
-import ButtonGeneral from "../components/Buttons/ButtonGeneral";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  addHomeFavorite,
-  getAllHomesUser,
-  removeHomeFavorite,
-} from "../api/home";
-import { user } from "../store/userAtom";
 import { useAtomValue } from "jotai";
-import { useNavigate } from "react-router";
-import { IoMdArrowForward } from "react-icons/io";
-import { FaUserGroup } from "react-icons/fa6";
+import { Link } from "react-router";
 import { FaRegStar, FaStar } from "react-icons/fa";
-import { MdAddHome } from "react-icons/md";
-import ModalCreateHogar from "../components/Modal/ModalCreateHogar";
-import { useMemo, useState } from "react";
+import { FaUserGroup } from "react-icons/fa6";
+import { MdAddHome, MdDragIndicator, MdOutlineHome } from "react-icons/md";
+import { IoMdArrowForward } from "react-icons/io";
 import toast from "react-hot-toast";
+import { addHomeFavorite, getAllHomesUser, removeHomeFavorite } from "../api/home";
+import { user } from "../store/userAtom";
+import ModalCreateHogar from "../components/Modal/ModalCreateHogar";
 import { PageSkeleton } from "../components/Skeleton/Skeleton";
 import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
+import { moveHomeInGroup, readHomeOrder, saveHomeOrder, sortHomes } from "../utils/homeOrder";
 import useOnlineStatus from "../hooks/useOnlineStatus";
-
-const getHomePlanBadge = (home) => {
-  const isPremium = home?.effective_plan && home.effective_plan !== "FREE";
-
-  return {
-    label: isPremium ? "Premium" : "Free",
-    className: isPremium
-      ? "bg-blue-50 text-blue-700 border-blue-100"
-      : "bg-gray-50 text-gray-600 border-gray-200",
-  };
-};
+import "./Home.css";
 
 export default function Home() {
-  const user_value = useAtomValue(user);
-  const navigate = useNavigate();
+  const userValue = useAtomValue(user);
   const queryClient = useQueryClient();
   const isOnline = useOnlineStatus();
-  const [viewModalCreateHogar, setViewModalCreateHogar] = useState(false);
-  import.meta.env.VITE_NAME_CLOUDINARY;
+  const [showCreateHome, setShowCreateHome] = useState(false);
+  const [homeOrder, setHomeOrder] = useState(() => readHomeOrder(userValue?.id));
+  const [draggingId, setDraggingId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
+  const drag = useRef(null);
+  const dragTimer = useRef(null);
+  const queryKey = ["homes", userValue?.id];
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["homes", user_value.id],
-    initialData: () => readOfflineCache(user_value.id, "homes") || undefined,
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey,
+    enabled: Boolean(userValue?.id),
+    initialData: () => readOfflineCache(userValue?.id, "homes") || undefined,
     queryFn: async () => {
-      const response = await getAllHomesUser(user_value.id);
-
+      const response = await getAllHomesUser(userValue.id);
       if (Array.isArray(response)) {
-        writeOfflineCache(user_value.id, "homes", response);
+        writeOfflineCache(userValue.id, "homes", response);
         return response;
       }
-
-      return readOfflineCache(user_value.id, "homes") || response;
+      return readOfflineCache(userValue.id, "homes") || response;
     },
   });
-  // console.log(data);
 
-  const mutationFavoriteHome = useMutation({
-    mutationFn: ({ homeId, isFavorite }) =>
-      isFavorite ? removeHomeFavorite(homeId) : addHomeFavorite(homeId),
+  useEffect(() => {
+    setHomeOrder(readHomeOrder(userValue?.id));
+  }, [userValue?.id]);
+
+  useEffect(() => () => window.clearTimeout(dragTimer.current), []);
+
+  const favoriteMutation = useMutation({
+    mutationFn: ({ homeId, isFavorite }) => isFavorite ? removeHomeFavorite(homeId) : addHomeFavorite(homeId),
     onMutate: async ({ homeId, isFavorite }) => {
-      const queryKey = ["homes", user_value.id];
-      await queryClient.cancelQueries({ queryKey });
-      const previousHomes = queryClient.getQueryData(queryKey);
-
-      queryClient.setQueryData(queryKey, (currentHomes) => {
-        if (!Array.isArray(currentHomes)) return currentHomes;
-
-        return currentHomes.map((home) =>
-          home.id === homeId ? { ...home, is_favorite: !isFavorite } : home
-        );
-      });
-
+      const key = ["homes", userValue.id];
+      await queryClient.cancelQueries({ queryKey: key });
+      const previousHomes = queryClient.getQueryData(key);
+      queryClient.setQueryData(key, (homes) => Array.isArray(homes) ? homes.map((home) => home.id === homeId ? { ...home, is_favorite: !isFavorite } : home) : homes);
       return { previousHomes };
     },
-    onSuccess: (response) => {
+    onSuccess: (response, _variables, context) => {
       if (response?.success === false) {
-        toast.error(response.message);
+        queryClient.setQueryData(["homes", userValue.id], context?.previousHomes);
+        toast.error(response.message || "No se ha podido actualizar el favorito");
       }
     },
     onError: (_error, _variables, context) => {
-      if (context?.previousHomes) {
-        queryClient.setQueryData(["homes", user_value.id], context.previousHomes);
-      }
+      if (context?.previousHomes) queryClient.setQueryData(["homes", userValue.id], context.previousHomes);
       toast.error("No se ha podido actualizar el favorito");
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["homes", user_value.id] });
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["homes", userValue.id] }),
   });
 
-  const sortedHomes = useMemo(() => {
-    if (!Array.isArray(data)) return [];
+  const sortedHomes = useMemo(() => sortHomes(data, homeOrder), [data, homeOrder]);
+  const saveOrder = (homes, homeName) => {
+    const ids = homes.map((home) => home.id);
+    setHomeOrder(ids);
+    const saved = saveHomeOrder(userValue.id, ids);
+    setSortAnnouncement(`${homeName}: orden ${saved ? "guardado" : "actualizado"}.`);
+    if (!saved) toast.error("El orden ha cambiado, pero el dispositivo no permite guardarlo");
+  };
+  const clearDrag = () => {
+    window.clearTimeout(dragTimer.current);
+    drag.current = null;
+    setDraggingId(null);
+    setDropTargetId(null);
+  };
+  const moveWithKeyboard = (event, home) => {
+    if (event.key === "Escape") { clearDrag(); return; }
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const group = sortedHomes.filter((row) => Boolean(row.is_favorite) === Boolean(home.is_favorite));
+    const index = group.findIndex((row) => row.id === home.id);
+    const target = group[index + (event.key === "ArrowUp" ? -1 : 1)];
+    if (!target) return;
+    const nextHomes = moveHomeInGroup(sortedHomes, home.id, target.id, event.key === "ArrowDown");
+    if (nextHomes) saveOrder(nextHomes, home.name);
+  };
+  const startPointerDrag = (event, home) => {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    clearDrag();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragTimer.current = window.setTimeout(() => {
+      drag.current = { homeId: home.id, targetId: null, after: false };
+      setDraggingId(home.id);
+      setSortAnnouncement(`Ordenando ${home.name}. Arrastra dentro de su grupo.`);
+    }, event.pointerType === "touch" ? 330 : 80);
+  };
+  const movePointerDrag = (event) => {
+    if (!drag.current) return;
+    event.preventDefault();
+    const target = document.elementsFromPoint(event.clientX, event.clientY).map((element) => element.closest("[data-order-home]")).find(Boolean);
+    const sourceHome = sortedHomes.find((home) => home.id === drag.current.homeId);
+    const targetHome = sortedHomes.find((home) => home.id === target?.dataset.orderHome);
+    const allowed = targetHome && sourceHome && sourceHome.id !== targetHome.id && Boolean(sourceHome.is_favorite) === Boolean(targetHome.is_favorite);
+    drag.current.targetId = allowed ? targetHome.id : null;
+    drag.current.after = allowed && sortedHomes.indexOf(sourceHome) < sortedHomes.indexOf(targetHome);
+    setDropTargetId(allowed ? targetHome.id : null);
+    if (event.clientY > window.innerHeight - 100) window.scrollBy(0, 12);
+    if (event.clientY < 110) window.scrollBy(0, -12);
+  };
+  const finishPointerDrag = (event) => {
+    event.stopPropagation();
+    if (drag.current?.targetId) {
+      const home = sortedHomes.find((row) => row.id === drag.current.homeId);
+      const nextHomes = moveHomeInGroup(sortedHomes, drag.current.homeId, drag.current.targetId, drag.current.after);
+      if (nextHomes) saveOrder(nextHomes, home?.name || "Hogar");
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    clearDrag();
+  };
+  const openCreateHome = () => {
+    if (!isOnline) { toast.error("Crear hogares necesita conexión a internet"); return; }
+    setShowCreateHome(true);
+  };
 
-    return [...data].sort((a, b) => {
-      const aFavorite = a.is_favorite;
-      const bFavorite = b.is_favorite;
-
-      if (aFavorite !== bFavorite) return aFavorite ? -1 : 1;
-
-      return a.name.localeCompare(b.name);
-    });
-  }, [data]);
-
-  if (isLoading) {
-    return <PageSkeleton />;
-  }
+  if (isLoading) return <PageSkeleton />;
 
   return (
-    <>
-      <main className="relative h-full flex flex-col justify-center items-center gap-10">
-        <div className="grid grid-cols-1 md:grid-cols-2  xl:grid-cols-3 gap-7 md:gap-15 w-full">
-          {error && (
-            <p className="col-span-4 text-center">
-              Ha habido un error recarga la página
-            </p>
-          )}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 col-span-1 md:col-span-2 xl:col-span-3">
-            <div className="flex flex-col gap-1">
-              <h2 className="text-black  text-3xl font-black leading-tight tracking-[-0.033em]">
-                Mis hogares
-              </h2>
-              <p className="text-[#616f89]  text-base font-normal">
-                Gestiona y accede a tus espacios compartidos.
-              </p>
-            </div>
-            <button
-              data-tour="home-create"
-              className="flex items-center justify-center gap-2 rounded-lg h-10 px-5 bg-(--color-primary) text-white text-sm font-bold leading-normal transition-colors shadow-sm hover:shadow-md"
-              onClick={() => {
-                if (!isOnline) {
-                  toast.error("Crear hogares necesita conexión a internet");
-                  return;
-                }
-                setViewModalCreateHogar(true);
-              }}
-              disabled={!isOnline}
-              title={
-                isOnline
-                  ? "Crear hogar"
-                  : "Crear hogares necesita conexión a internet"
-              }
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M12 6v12M6 12h12"
-                />
-              </svg>
-              <span className="truncate">Crear hogar</span>
-            </button>
-          </div>
-          {sortedHomes.length > 0 && (
-            <>
-              {sortedHomes.map((home, index) => {
-                const isFavorite = Boolean(home.is_favorite);
-                const planBadge = getHomePlanBadge(home);
-
-                return (
-                <div
-                  key={home.id}
-                  data-tour={index === 0 ? "home-card" : undefined}
-                  className={`group flex flex-col bg-white rounded-xl shadow-[0_2px_8px_rgba(0,0,0,0.04)] overflow-hidden hover:shadow-[0_8px_16px_rgba(0,0,0,0.08)] transition-all duration-300 transform hover:-translate-y-1 cursor-pointer`}
-                  onClick={() => {
-                    navigate(`/hogar/${home.id}`);
-                  }}
-                >
-                  <div className="relative w-full max-h-40 aspect-auto bg-gray-200">
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (!isOnline) {
-                          toast.error(
-                            "Cambiar favoritos necesita conexión a internet"
-                          );
-                          return;
-                        }
-                        mutationFavoriteHome.mutate({
-                          homeId: home.id,
-                          isFavorite,
-                        });
-                      }}
-                      className={`absolute left-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-lg shadow-sm backdrop-blur-sm transition hover:scale-105 ${
-                        isFavorite ? "text-yellow-500" : "text-gray-400"
-                      } ${
-                        mutationFavoriteHome.isPending || !isOnline
-                          ? "pointer-events-none opacity-70"
-                          : ""
-                      }`}
-                      disabled={mutationFavoriteHome.isPending || !isOnline}
-                      title={
-                        isFavorite
-                          ? "Quitar de favoritos"
-                          : "Marcar como favorito"
-                      }
-                      aria-label={
-                        isFavorite
-                          ? "Quitar de favoritos"
-                          : "Marcar como favorito"
-                      }
-                    >
-                      {isFavorite ? <FaStar /> : <FaRegStar />}
-                    </button>
-                    {home.image && (
-                      <img
-                        className="w-full h-full object-cover"
-                        src={`https://res.cloudinary.com/${
-                          import.meta.env.VITE_NAME_CLOUDINARY
-                        }/image/upload/f_auto,q_auto,w_500/${home.image}`}
-                        alt={home.name}
-                      />
-                    )}
-
-                    {home.members.map((member, i) => {
-                      if (member.user_id == user_value.id) {
-                        if (member.role == "OWNER") {
-                          return (
-                            <div
-                              key={i}
-                              className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-full text-xs font-bold text-(--color-primary) uppercase tracking-wide shadow-sm border border-(--color-primary)/10"
-                            >
-                              PROPIETARIO
-                            </div>
-                          );
-                        } else if (member.role == "ADMIN") {
-                          return (
-                            <div
-                              key={i}
-                              className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide shadow-sm border border-(--color-primary)/10 text-purple-600"
-                            >
-                              ADMIN
-                            </div>
-                          );
-                        }
-                      }
-                    })}
-                  </div>
-                  <div
-                    className={`flex flex-col p-5 gap-4  ${
-                      !home.image && "mt-40"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="min-w-0 break-words text-xl font-bold leading-tight text-[#111318]">
-                        {home.name}
-                      </h3>
-                      <span
-                        className={`shrink-0 rounded-md border px-2 py-1 text-xs font-bold ${planBadge.className}`}
-                      >
-                        {planBadge.label}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between mt-auto">
-                      <div className="flex items-center gap-2 text-[#616f89] ">
-                        <span className="material-symbols-outlined text-[20px]">
-                          <FaUserGroup />
-                        </span>
-                        <span className="text-sm font-medium">
-                          {home.members.length} miembros
-                        </span>
-                      </div>
-                      <div className="size-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 group-hover:bg-(--color-primary) group-hover:text-white transition-colors">
-                        <span className="material-symbols-outlined text-[20px]">
-                          <IoMdArrowForward />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                );
-              })}
-            </>
-          )}
-          {!data?.length && !isLoading && !error && (
-            <p className="col-span-4 text-center">
-              No hemos encontrado ningun hogar <br />
-              ¡Empieza por crear uno 😉!
-            </p>
-          )}
-          <button
-            className="group flex flex-col items-center justify-center min-h-[300px] bg-transparent border-2 border-dashed border-gray-300  rounded-xl hover:border-(--color-primary) over:bg-(--color-primary)/5 transition-all cursor-pointer gap-4"
-            onClick={() => {
-              if (!isOnline) {
-                toast.error("Crear hogares necesita conexión a internet");
-                return;
-              }
-              setViewModalCreateHogar(true);
-            }}
-            disabled={!isOnline}
-            title={
-              isOnline
-                ? "Crear otro hogar"
-                : "Crear hogares necesita conexión a internet"
-            }
-          >
-            <div className="size-14 rounded-full bg-gray-100  flex items-center justify-center text-gray-400 group-hover:bg-white group-hover:text-(--color-primary) transition-colors shadow-sm">
-              <span className="material-symbols-outlined text-3xl">
-                <MdAddHome />
-              </span>
-            </div>
-            <span className="text-gray-500 dark:text-gray-400 font-medium group-hover:text-(--color-primary) transition-colors">
-              Crear otro hogar
-            </span>
-          </button>
-        </div>
-        {viewModalCreateHogar && (
-          <ModalCreateHogar
-            isOnline={isOnline}
-            clickClose={() => {
-              setViewModalCreateHogar(false);
-            }}
-          />
-        )}
-      </main>
-    </>
+    <section className="ux-homes" aria-labelledby="homes-title">
+      <div className="ux-homes-heading">
+        <div><h1 id="homes-title">Mis hogares</h1><p>Tu compra y tu menú, en cada hogar.</p></div>
+        <button className="ux-home-primary" data-tour="home-create" onClick={openCreateHome} disabled={!isOnline} title={isOnline ? "Crear hogar" : "Crear hogares necesita conexión a internet"}><span aria-hidden="true">＋</span> Crear hogar</button>
+      </div>
+      {(error || data?.success === false) && <div className="ux-homes-error"><p>No se han podido cargar los hogares. {data?.message || "Inténtalo de nuevo."}</p><button className="ux-home-secondary" onClick={() => refetch()}>Reintentar</button></div>}
+      {!sortedHomes.length && !error && data?.success !== false && <p className="ux-homes-empty">Crea tu primer hogar para empezar a organizar la compra.</p>}
+      <div className="ux-homes-grid">
+        {sortedHomes.map((home, index) => {
+          const isFavorite = Boolean(home.is_favorite);
+          const role = home.members?.find((member) => member.user_id === userValue.id)?.role || "MEMBER";
+          const premium = home.effective_plan && home.effective_plan !== "FREE";
+          const homeUrl = `/hogar/${home.id}`;
+          return (
+            <article key={home.id} data-order-home={home.id} data-tour={index === 0 ? "home-card" : undefined} className={`ux-home-card ${draggingId === home.id ? "is-dragging" : ""} ${dropTargetId === home.id ? "is-drop-target" : ""}`}>
+              <div className="ux-home-photo">
+                <Link to={homeUrl} aria-label={`Entrar en ${home.name}`} tabIndex={-1}>{home.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_700/${home.image}`} alt={`Foto de ${home.name}`} loading="lazy" /> : <div className="ux-home-photo-empty"><MdOutlineHome aria-hidden="true" /></div>}</Link>
+                <button className="ux-home-star" type="button" aria-label={`${isFavorite ? "Quitar de" : "Añadir a"} favoritos: ${home.name}`} aria-pressed={isFavorite} disabled={favoriteMutation.isPending || !isOnline} onClick={() => favoriteMutation.mutate({ homeId: home.id, isFavorite })}>{isFavorite ? <FaStar /> : <FaRegStar />}</button>
+                <button type="button" className="ux-home-grip" aria-label={`Ordenar ${home.name}. Usa las flechas arriba y abajo.`} title="Mantén pulsado y arrastra" onKeyDown={(event) => moveWithKeyboard(event, home)} onPointerDown={(event) => startPointerDrag(event, home)} onPointerMove={movePointerDrag} onPointerUp={finishPointerDrag} onPointerCancel={clearDrag}><MdDragIndicator aria-hidden="true" /></button>
+                <span className="ux-home-role">{role === "OWNER" ? "Propietario" : role === "ADMIN" ? "Admin" : "Miembro"}</span>
+              </div>
+              <div className="ux-home-body">
+                <div className="ux-home-title"><h2><Link to={homeUrl}>{home.name}</Link></h2><span className={`ux-home-plan ${premium ? "is-premium" : ""}`}>{premium ? "Premium" : "Gratuito"}</span></div>
+                <p className="ux-home-members"><FaUserGroup aria-hidden="true" /> {home.members?.length || 0} {home.members?.length === 1 ? "miembro" : "miembros"}</p>
+                <div className="ux-home-footer"><span>Tu espacio compartido</span><Link to={homeUrl} className="ux-home-primary">Entrar <IoMdArrowForward aria-hidden="true" /></Link></div>
+              </div>
+            </article>
+          );
+        })}
+        <button type="button" className="ux-home-create-card" onClick={openCreateHome} disabled={!isOnline} title={isOnline ? "Crear otro hogar" : "Crear hogares necesita conexión a internet"}><MdAddHome aria-hidden="true" /><span>Crear otro hogar</span></button>
+      </div>
+      {sortedHomes.length > 1 && <p className="ux-homes-hint">Mantén pulsados los seis puntos para ordenar. Los favoritos siempre quedan arriba.</p>}
+      <p className="ux-homes-status" role="status" aria-live="polite">{sortAnnouncement}</p>
+      {showCreateHome && <ModalCreateHogar isOnline={isOnline} clickClose={() => setShowCreateHome(false)} />}
+    </section>
   );
 }

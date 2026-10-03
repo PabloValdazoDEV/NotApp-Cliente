@@ -1,3 +1,4 @@
+import "./TourLook.css";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -560,7 +561,7 @@ export default function OnboardingTour() {
   };
 
   return (
-    <div className="fixed inset-0 z-[90]">
+    <div className="notapp-tour-layer fixed inset-0 z-[90]">
       {!targetRect && (
         <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]" />
       )}
@@ -578,7 +579,7 @@ export default function OnboardingTour() {
         null
       )}
       <div
-        className="fixed rounded-2xl bg-white p-5 shadow-2xl"
+        className="notapp-tour-card fixed rounded-2xl bg-white p-5 shadow-2xl"
         style={cardStyle}
         role="dialog"
         aria-modal="true"

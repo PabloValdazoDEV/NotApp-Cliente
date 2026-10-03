@@ -7,7 +7,7 @@ import { PageSkeleton } from "../components/Skeleton/Skeleton";
 export default function PublicMenu() {
   const { token } = useParams();
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["publicMenu", token],
     queryFn: () => getPublicMenu(token),
     refetchInterval: 60000,
@@ -21,13 +21,14 @@ export default function PublicMenu() {
     );
   }
 
-  if (data?.success === false) {
+  if (error || data?.success === false) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f5f7fb] p-5 text-center">
         <h1 className="text-2xl font-black text-gray-950">Menú no disponible</h1>
         <p className="mt-2 max-w-md text-gray-600">
-          {data.message || "Este enlace no existe o se ha renovado."}
+          {data?.message || "Este enlace no está disponible. Comprueba tu conexión o solicita un enlace nuevo."}
         </p>
+        {error && <button type="button" className="ux-button ux-button-secondary mt-4" onClick={() => refetch()} disabled={isFetching}>Volver a cargar</button>}
       </div>
     );
   }

@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { IoMdClose } from "react-icons/io";
@@ -15,7 +16,7 @@ const getDefaultListTitle = () => {
   return `Compra - ${day}/${month}/${date.getFullYear()}`;
 };
 
-export default function ModalList({ onClickClosed, id_home }) {
+export default function ModalList({ onClickClosed, id_home, onCreated }) {
   const queryClient = useQueryClient();
   const { handleSubmit, register, formState } = useForm({
     defaultValues: {
@@ -27,14 +28,16 @@ export default function ModalList({ onClickClosed, id_home }) {
   const mutation = useMutation({
     mutationFn: postList,
     onSuccess: (response) => {
-      if (response?.success === false) {
-        toast.error(response.message);
+      const result = response?.data || response;
+      if (result?.success === false) {
+        toast.error(result.message);
         return;
       }
 
       toast.success("Lista creada correctamente!");
       onClickClosed();
       queryClient.invalidateQueries();
+      onCreated?.(result.list);
     },
     onError: () => {
       toast.error("Error al crear la lista!");
@@ -51,7 +54,7 @@ export default function ModalList({ onClickClosed, id_home }) {
   };
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-gray-900/40 px-4 backdrop-blur-sm">
+    <ModalFrame title="Crear lista" onClose={onClickClosed} busy={mutation.isPending} mode="legacy">
       <div className="relative flex w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-gray-100 p-5">
           <div>
@@ -85,8 +88,9 @@ export default function ModalList({ onClickClosed, id_home }) {
               placeholder="Nombre de la lista"
               type="text"
               id="title"
-              {...register("title", { required: true })}
+              {...register("title", { required: "Escribe un nombre", validate: (value) => value.trim().length > 0 || "Escribe un nombre" })}
             />
+            {formState.errors.title && <p className="text-xs text-red-600 mt-2">{formState.errors.title.message}</p>}
           </div>
 
           <fieldset className="flex flex-col gap-3">
@@ -147,6 +151,6 @@ export default function ModalList({ onClickClosed, id_home }) {
           </div>
         </form>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

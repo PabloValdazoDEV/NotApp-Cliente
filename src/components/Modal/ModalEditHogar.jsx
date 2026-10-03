@@ -1,3 +1,4 @@
+import ModalFrame from "./ModalFrame";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -27,14 +28,18 @@ export default function ModalEditHogar({ clickClose, name, image, hogar_id }) {
   const mutationUpdateHogar = useMutation({
     mutationFn: updateHome,
     onSuccess: (response) => {
-      if (response?.success === false) {
-        toast.error(response.message);
+      const result = response?.data || response;
+      if (result?.success === false) {
+        toast.error(result.message);
         return;
       }
 
       toast.success("Hogar actualizado correctamente!");
       queryClient.invalidateQueries();
+      setImageDelete(false);
+      clickClose();
     },
+    onError: () => toast.error("No se ha podido actualizar el hogar"),
     onSettled: () => {
       setLoading(false);
     },
@@ -49,12 +54,11 @@ export default function ModalEditHogar({ clickClose, name, image, hogar_id }) {
     setLoading(true);
     mutationUpdateHogar.mutate({
       ...data,
+      name: data.name.trim() || name,
       id: hogar_id,
       file: imageDelete ? null : data?.file[0],
       imageDelete,
     });
-    setImageDelete(false);
-    clickClose();
   };
 
   const watchedFile = watch("file");
@@ -70,7 +74,7 @@ export default function ModalEditHogar({ clickClose, name, image, hogar_id }) {
   }, [name, setValue]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40  backdrop-blur-sm transition-opacity p-4">
+    <ModalFrame title="Editar hogar" onClose={clickClose} busy={loading} mode="legacy">
       {/* <!-- Modal Container --> */}
       <form
         className="relative w-full max-w-[600px] flex flex-col bg-white  rounded-2xl shadow-2xl transform transition-all max-h-[90vh]"
@@ -82,6 +86,9 @@ export default function ModalEditHogar({ clickClose, name, image, hogar_id }) {
             Editando el Hogar
           </h1>
           <button
+            type="button"
+            aria-label="Cerrar ventana"
+            disabled={loading}
             className="p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100  transition-colors focus:outline-none focus:ring-2 focus:ring-(--color-primary)/50"
             onClick={() => {
               clickClose();
@@ -184,6 +191,6 @@ export default function ModalEditHogar({ clickClose, name, image, hogar_id }) {
         </div>
         {/* </div> */}
       </form>
-    </div>
+    </ModalFrame>
   );
 }

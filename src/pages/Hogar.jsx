@@ -29,16 +29,15 @@ import { SUPERMARKET_LABELS } from "../constants/supermarkets";
 import { MdContentCopy } from "react-icons/md";
 import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
 import useOnlineStatus from "../hooks/useOnlineStatus";
+import { isShoppingComplete } from "../utils/shoppingCompletion";
+import { MdMoreHoriz, MdOutlineHome } from "react-icons/md";
+import "./Hogar.css";
+import ModalFrame from "../components/Modal/ModalFrame";
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
-  const pendingItems = itemsList.filter((itemList) => {
-    const status = itemList.status || (itemList.check_take ? "FOUND" : "PENDING");
-    return status === "PENDING";
-  }).length;
-
   return {
-    isComplete: itemsList.length > 0 && pendingItems === 0,
+    isComplete: isShoppingComplete(itemsList),
     createdAt: new Date(list.createdAt || 0).getTime(),
   };
 };
@@ -185,6 +184,7 @@ export default function Hogar() {
     name: searchParams.get("name") || "",
     title: searchParams.get("title") || "",
     category: searchParams.get("category") || "",
+    supermarket: searchParams.get("supermarket") || "",
   });
   const [modalDeleteHogar, setModalDeleteHogar] = useState(false);
   const [modalCreateItem, setModalCreateItem] = useState(false);
@@ -194,12 +194,13 @@ export default function Hogar() {
   const [modalCreateList, setModalCreateList] = useState(null);
   const [modalEditHogar, setModalEditHogar] = useState(false);
   const [modalImportItems, setModalImportItems] = useState(false);
+  const [exportText, setExportText] = useState("");
   const [dataEdit, setDataEdit] = useState({});
   const [isOwner, setIsOwner] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [newOwnerMemberId, setNewOwnerMemberId] = useState("");
   const [active, setActive] = useState({
-    hogar: false,
+    hogar: elementParams.element === "hogar",
     productos: elementParams.element === "productos" ? true : false,
     listas: elementParams.element === "lista" ? true : false,
   });
@@ -221,11 +222,12 @@ export default function Hogar() {
 
     setActive(nextActive);
     setElementParams({
-      element: section === "lista" ? "lista" : section === "productos" ? "productos" : "",
+      element: section === "lista" ? "lista" : section === "productos" ? "productos" : "hogar",
       page: 1,
       name: "",
       title: "",
       category: "",
+      supermarket: "",
     });
   }, []);
 
@@ -254,7 +256,11 @@ export default function Hogar() {
   // Mutations
   const mutationDeleteHogar = useMutation({
     mutationFn: deleteHome,
-    onSuccess: () => {
+    onSuccess: (response) => {
+      if (response?.success === false || response?.data?.success === false) {
+        toast.error(response?.message || response?.data?.message || "No se ha podido eliminar el hogar");
+        return;
+      }
       toast("Hogar borrado correctamente!", {
         icon: "🗑️",
       });
@@ -270,6 +276,8 @@ export default function Hogar() {
         toast.error(data.message);
       } else {
         toast.success(data.message);
+        setModalMember(false);
+        navigate("/home");
       }
       queryClient.invalidateQueries();
     },
@@ -328,26 +336,13 @@ export default function Hogar() {
 
   useEffect(() => {
     if (dataHogar?.members) {
-      const isOwner = dataHogar.members.filter(
+      const membership = dataHogar.members.find(
         (member) => member.user_id === userContext.id
       );
-      setIsOwner(isOwner[0].role === "OWNER");
-      setIsAdmin(isOwner[0].role === "ADMIN");
+      setIsOwner(membership?.role === "OWNER");
+      setIsAdmin(membership?.role === "ADMIN");
     }
   }, [dataHogar, userContext]);
-
-  useEffect(() => {
-    setSearchParams(elementParams, { replace: true });
-    if (elementParams.element == "lista") {
-      mutateFilterParamsList(elementParams);
-    } else {
-      mutateFilterParamsItem(elementParams);
-    }
-  }, [elementParams]);
-
-  useEffect(() => {
-    setSearchParams(elementParams, { replace: true });
-  }, []);
 
   useEffect(() => {
     const setTourSection = (event) => {
@@ -396,6 +391,12 @@ export default function Hogar() {
       queryClient.invalidateQueries();
     },
   });
+
+  useEffect(() => {
+    setSearchParams(elementParams, { replace: true });
+    if (elementParams.element === "lista") mutateFilterParamsList(elementParams);
+    else if (elementParams.element === "productos") mutateFilterParamsItem(elementParams);
+  }, [elementParams, mutateFilterParamsItem, mutateFilterParamsList, setSearchParams]);
 
   useEffect(() => {
     if (!active.listas) return;
@@ -471,6 +472,8 @@ export default function Hogar() {
       element: "productos",
       page: 1,
       name: "",
+      category: "",
+      supermarket: "",
     }));
   };
   const onCopyProductsForChatGpt = async () => {
@@ -485,11 +488,12 @@ export default function Hogar() {
       await copyTextToClipboard(buildProductsExportPrompt(dataHogar?.name, products));
       toast.success("Productos copiados para ChatGPT");
     } catch {
-      toast.error("No se ha podido copiar al portapapeles");
+      setExportText(buildProductsExportPrompt(dataHogar?.name, products));
+      toast.error("Selecciona el texto para copiarlo");
     }
   };
   const onSubmitDteleteHogar = () => {
-    mutationDeleteHogar.mutate(hogar_id);
+    if (requireOnline("Eliminar el hogar necesita conexión a internet")) mutationDeleteHogar.mutate(hogar_id);
   };
 
   if (isLoading) {
@@ -521,10 +525,14 @@ export default function Hogar() {
     dataParamsMutateList === undefined ||
     dataParamsMutateList?.success === false;
   const itemRows = useCachedHomeRows
-    ? dataHogar?.items || []
+    ? (dataHogar?.items || []).filter((item) =>
+        (!elementParams.name || item.name?.toLocaleLowerCase("es").includes(elementParams.name.toLocaleLowerCase("es"))) &&
+        (!elementParams.category || item.categories?.includes(elementParams.category)) &&
+        (!elementParams.supermarket || elementParams.supermarket === "CUALQUIERA" || item.supermarket === elementParams.supermarket)
+      )
     : itemRowsFromServer;
   const listRows = useCachedListRows
-    ? dataHogar?.lists || []
+    ? (dataHogar?.lists || []).filter((list) => !elementParams.title || list.title?.toLocaleLowerCase("es").includes(elementParams.title.toLocaleLowerCase("es")))
     : listRowsFromServer;
   const homePlanBadge = getHomePlanBadge(dataHogar);
   const otherMembers =
@@ -535,7 +543,7 @@ export default function Hogar() {
   return (
     <>
       <main
-        className="relative h-full flex flex-col justify-center items-center gap-5 "
+        className="ux-home-page relative h-full flex flex-col items-stretch gap-5"
       >
         {/* <div className="flex flex-row justify-center gap-3 items-center">
           <div
@@ -547,7 +555,7 @@ export default function Hogar() {
               <InputForm
                 submitPrimary={handleSubmit(onSubmiFindItems)}
                 submitSecondary={onSubmitClearParams}
-                placeholder="Nombre del Pro..."
+                placeholder="Buscar productos..."
                 id="nameFindItem"
                 {...register("nameFindItem")}
               />
@@ -556,7 +564,7 @@ export default function Hogar() {
               <InputForm
                 submitPrimary={handleSubmit(onSubmiFindList)}
                 submitSecondary={onSubmitClearParams}
-                placeholder="Nombre de la List..."
+                placeholder="Buscar listas..."
                 id="titleFindList"
                 {...register("titleFindList")}
               />
@@ -565,194 +573,31 @@ export default function Hogar() {
         </div> */}
 
         {/* {console.log(dataHogar)} */}
-        <div className="bg-white  rounded-xl shadow-sm border border-[#e5e7eb] overflow-hidden w-full relative">
-          <Link
-            to="/home"
-            className=" no-underline text-white inline-flex mb-4 hover:scale-105 absolute top-5 left-5"
-          >
-            <IoArrowBack className="text-2xl mr-1 " /> Atras
-          </Link>
-          <img
-            src={`https://lh3.googleusercontent.com/aida-public/AB6AXuDKajS7YlhPUhbXXYWyGWxk6uhNY-WyRJ5kwR2vqfgvsAURnue1NXQcLGbtiU_EWMOhI43KfLzse-yuz6TwfT0Kx1Ihk7ga5VqtL36LJzBNf8POmplgpkG66Gcsw5vnLFUAUkn_qMoSJo2pk2KR1t1Jd9yLjeTGmdhGApLG3OrAqQvdeFqhXEauf2HazCalPkH71qBTNbxpkAvRBqWaSg2BimsmA1sVfclQ_gf8G7-6T040ntj2A5BIV0Huef0nABWcqLiaWkH_hp6Y`}
-            alt="Preview imagen perfil"
-            className="w-full h-28 object-cover"
-          />
-          <div className="px-6 pb-6 relative">
-            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end -mt-10 mb-4">
-              {dataHogar?.image && (
-                <img
-                  src={`https://res.cloudinary.com/${
-                    import.meta.env.VITE_NAME_CLOUDINARY
-                  }/image/upload/f_auto,q_auto,w_500/${dataHogar?.image}`}
-                  alt="Preview imagen perfil"
-                  className="shadow-md h-24 w-24 sm:h-32 sm:w-32 object-cover rounded-xl bg-white border-4 border-white"
-                />
-              )}
-
-              <div
-                className={`flex flex-col flex-1 min-w-0 mb-1 ${
-                  !dataHogar.image && "mt-12"
-                }`}
-              >
-                <h1 className="text-[#111318] text-2xl sm:text-3xl font-bold leading-tight truncate">
-                  {dataHogar?.name}
-                </h1>
-                <div className="flex items-center gap-2 mt-1">
-                  <p className="text-[#616f89] text-sm font-medium flex flex-row gap-2 items-center">
-                    <FaUserGroup /> {dataHogar?.members?.length || 0} miembros
-                  </p>
-                  <span
-                    className={`rounded-md border px-2 py-0.5 text-xs font-bold ${homePlanBadge.className}`}
-                  >
-                    {homePlanBadge.label}
-                  </span>
-                </div>
-              </div>
-              <div className="flex gap-3 w-full sm:w-auto mt-2 sm:mt-0">
-                {isOwner && (
-                  <>
-                    <ButtonSecondary
-                      className="rounded-lg "
-                      children="Editar hogar"
-                      disabled={!isOnline}
-                      title={
-                        isOnline
-                          ? "Editar hogar"
-                          : "Editar el hogar necesita conexión a internet"
-                      }
-                      onClick={() => {
-                        if (requireOnline("Editar el hogar necesita conexión a internet")) {
-                          setModalEditHogar(true);
-                        }
-                      }}
-                    />
-                    <ButtonSecondary
-                      className="text-red-500"
-                      children="Eliminar hogar"
-                      disabled={!isOnline}
-                      title={
-                        isOnline
-                          ? "Eliminar hogar"
-                          : "Eliminar el hogar necesita conexión a internet"
-                      }
-                      onClick={() => {
-                        if (requireOnline("Eliminar el hogar necesita conexión a internet")) {
-                          setModalDeleteHogar(true);
-                        }
-                      }}
-                    />
-                  </>
-                )}
-                {isAdmin && (
-                  <>
-                    <ButtonSecondary
-                      // className="rounded-lg border border-[#dbdfe6]"
-                      children="Editar hogar"
-                      disabled={!isOnline}
-                      title={
-                        isOnline
-                          ? "Editar hogar"
-                          : "Editar el hogar necesita conexión a internet"
-                      }
-                      onClick={() => {
-                        if (requireOnline("Editar el hogar necesita conexión a internet")) {
-                          setModalEditHogar(true);
-                        }
-                      }}
-                    />
-                    <ButtonSecondary
-                      className="text-red-500"
-                      children="Salir del hogar"
-                      disabled={!isOnline}
-                      title={
-                        isOnline
-                          ? "Salir del hogar"
-                          : "Salir del hogar necesita conexión a internet"
-                      }
-                      onClick={() => {
-                        if (requireOnline("Salir del hogar necesita conexión a internet")) {
-                          setModalMember(true);
-                        }
-                      }}
-                    />
-                  </>
-                )}
-                {!isOwner && !isAdmin && (
-                  <ButtonSecondary
-                    className="text-red-500 "
-                    children="Salir del hogar"
-                    disabled={!isOnline}
-                    title={
-                      isOnline
-                        ? "Salir del hogar"
-                        : "Salir del hogar necesita conexión a internet"
-                    }
-                    onClick={() => {
-                      if (requireOnline("Salir del hogar necesita conexión a internet")) {
-                        setModalMember(true);
-                      }
-                    }}
-                  />
-                )}
+        <header className="ux-house-header">
+          <Link to="/home" className="ux-house-back"><IoArrowBack aria-hidden="true" /> Mis hogares</Link>
+          <div className="ux-house-heading">
+            <div className="ux-house-title">
+              {dataHogar.image ? <img className="ux-house-photo" src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataHogar.image}`} alt={`Foto de ${dataHogar.name}`} /> : <span className="ux-house-photo ux-house-empty-photo"><MdOutlineHome aria-hidden="true" /></span>}
+              <div className="ux-house-title-copy">
+                <h1>{dataHogar.name}</h1>
+                <p><FaUserGroup aria-hidden="true" /> {dataHogar.members?.length || 0} {dataHogar.members?.length === 1 ? "miembro" : "miembros"} <span className={`ux-house-plan ${homePlanBadge.className}`}>{homePlanBadge.label === "Free" ? "Gratuito" : homePlanBadge.label}</span></p>
               </div>
             </div>
-            <div
-              data-tour="hogar-tabs"
-              className="flex justify-around md:justify-start border-b border-[#dbdfe6] mt-6 overflow-x-auto no-scrollbar"
-            >
-              {(isOwner || isAdmin) && (
-                <p
-                  data-tour="hogar-members-tab"
-                  className={`flex items-center justify-center px-3 py-3 border-b-2 transition-colors cursor-pointer ${
-                    active.hogar
-                      ? "border-[color:var(--color-primary)]  text-(--color-primary) text-sm font-bold whitespace-nowrap"
-                      : "border-transparent text-[#616f89]  text-sm font-semibold whitespace-nowrap hover:text-[#111318]"
-                  }`}
-                  onClick={() => {
-                    setHogarSection("hogar");
-                  }}
-                >
-                  Miembros
-                </p>
-              )}
-              <p
-                data-tour="hogar-lists-tab"
-                className={`flex items-center justify-center px-3 py-3 border-b-2 transition-colors cursor-pointer  ${
-                  active.listas
-                    ? "border-[color:var(--color-primary)]  text-(--color-primary) text-sm font-bold whitespace-nowrap"
-                    : "border-transparent text-[#616f89]  text-sm font-semibold whitespace-nowrap hover:text-[#111318]"
-                }`}
-                onClick={() => {
-                  setHogarSection("lista");
-                }}
-              >
-                Lista
-              </p>
-              <p
-                data-tour="hogar-menu-tab"
-                className="flex items-center justify-center border-b-2 border-transparent px-3 py-3 text-sm font-semibold whitespace-nowrap text-[#616f89] transition-colors hover:text-[#111318] cursor-pointer"
-                onClick={() => {
-                  navigate(`/hogar/${hogar_id}/menu`);
-                }}
-              >
-                Menú
-              </p>
-              <p
-                data-tour="hogar-products-tab"
-                className={`flex items-center justify-center px-3 py-3 border-b-2 transition-colors cursor-pointer  ${
-                  active.productos
-                    ? "border-[color:var(--color-primary)]  text-(--color-primary) text-sm font-bold whitespace-nowrap"
-                    : "border-transparent text-[#616f89]  text-sm font-semibold whitespace-nowrap hover:text-[#111318]"
-                }`}
-                onClick={() => {
-                  setHogarSection("productos");
-                }}
-              >
-                Productos
-              </p>
-            </div>
+            <details className="ux-house-manage">
+              <summary aria-label={`Gestionar ${dataHogar.name}`}><span>Gestionar</span><MdMoreHoriz aria-hidden="true" /></summary>
+              <div className="ux-house-manage-menu">
+                {(isOwner || isAdmin) && <button type="button" disabled={!isOnline} onClick={(event) => { if (requireOnline("Editar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalEditHogar(true); } }}>Editar hogar</button>}
+                {isOwner ? <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Eliminar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalDeleteHogar(true); } }}>Eliminar hogar</button> : <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Salir del hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalMember(true); } }}>Salir del hogar</button>}
+              </div>
+            </details>
           </div>
-        </div>
+          <nav data-tour="hogar-tabs" className="ux-house-tabs" aria-label="Secciones del hogar">
+            <button type="button" data-tour="hogar-lists-tab" className={active.listas ? "is-active" : ""} aria-pressed={active.listas} onClick={() => setHogarSection("lista")}>Listas</button>
+            <button type="button" data-tour="hogar-products-tab" className={active.productos ? "is-active" : ""} aria-pressed={active.productos} onClick={() => setHogarSection("productos")}>Productos</button>
+            <button type="button" data-tour="hogar-menu-tab" onClick={() => navigate(`/hogar/${hogar_id}/menu`)}>Menú</button>
+            {(isOwner || isAdmin) && <button type="button" data-tour="hogar-members-tab" className={active.hogar ? "is-active" : ""} aria-pressed={active.hogar} onClick={() => setHogarSection("hogar")}>Miembros</button>}
+          </nav>
+        </header>
 
         {/* // No Eliminar
         <div className="bg-white  rounded-xl shadow-sm border border-[#e5e7eb] overflow-hidden w-full relative">
@@ -769,20 +614,22 @@ export default function Hogar() {
           </div>
         )}
         {active.hogar && (isOwner || isAdmin) && (
-          <HogarMembers
-            dataHogar={dataHogar}
-          />
+          <div className="ux-home-members"><HogarMembers dataHogar={dataHogar} /></div>
         )}
 
         {active.productos && (
           <>
+            <div className="ux-house-section-heading"><div><h2>Productos</h2><p>Tu catálogo para preparar la compra.</p></div><ButtonGeneral data-tour="product-create" disabled={!isOnline} onClick={() => { if (requireOnline("Crear productos necesita conexión a internet")) setModalCreateItem(true); }}>＋ Nuevo producto</ButtonGeneral></div>
+            <div className="ux-house-product-actions">
+              {(isOwner || isAdmin) && <><ButtonSecondary data-tour="product-import" disabled={!isOnline} onClick={() => { if (requireOnline("Importar productos necesita conexión a internet")) setModalImportItems(true); }}>Importar productos</ButtonSecondary><ButtonSecondary data-tour="product-chatgpt" onClick={onCopyProductsForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para ChatGPT</ButtonSecondary></>}
+            </div>
             <div
-              className={`flex w-full flex-row items-center gap-2 ${
+              className={`ux-house-search flex w-full flex-row items-center gap-2 ${
                 active.hogar && "hidden"
               }`}
             >
               <InputGeneral
-                placeholder="Nombre del Pro..."
+                placeholder="Buscar productos..."
                 id="nameFindItemMobile"
                 name="nameFindItemMobile"
                 value={productSearchValue}
@@ -798,16 +645,21 @@ export default function Hogar() {
                 Borrar
               </button>
             </div>
-            <div className="flex w-full flex-col gap-3">
+            <div className="ux-house-filters">
+              <label>Categoría<select aria-label="Filtrar categoría" value={elementParams.category} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, category: event.target.value }))}><option value="">Todas</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+              <label>Supermercado<select aria-label="Filtrar supermercado" value={elementParams.supermarket} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, supermarket: event.target.value }))}><option value="">Todos</option>{Object.entries(SUPERMARKET_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+            </div>
+            <div className="ux-house-products flex w-full flex-col gap-3">
               {isLoadingParamsMutateItem && itemRows.length === 0 && (
                 <div className="md:col-span-2">
                   <ListSkeleton rows={4} />
                 </div>
               )}
-              {itemRows.map((item, i) => {
+              {itemRows.length === 0 && !isLoadingParamsMutateItem && <p className="ux-house-empty">No hay productos que coincidan. Prueba otra búsqueda o crea un producto.</p>}
+              {itemRows.map((item) => {
                 return (
                   <CardItem
-                    key={i}
+                    key={item.id}
                     data={item}
                     active={active}
                     editClick={() => {
@@ -822,80 +674,6 @@ export default function Hogar() {
                 );
               })}
             </div>
-            <div
-              className={`bottom-5 right-5 z-40 ${
-                itemRows.length < 3 ? "static" : "fixed"
-              } ${itemRows.length < 6 ? "md:static" : "md:fixed"} ${
-                itemRows.length < 9 ? "lg:static" : "lg:fixed"
-              }`}
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                {(isOwner || isAdmin) && (
-                  <>
-                    <ButtonSecondary
-                      data-tour="product-import"
-                      className="rounded-full bg-white shadow-lg"
-                      disabled={!isOnline}
-                      title={
-                        isOnline
-                          ? "Importar productos"
-                          : "Importar productos necesita conexión a internet"
-                      }
-                      onClick={() => {
-                        if (requireOnline("Importar productos necesita conexión a internet")) {
-                          setModalImportItems(true);
-                        }
-                      }}
-                    >
-                      Importar productos
-                    </ButtonSecondary>
-                    <ButtonSecondary
-                      type="button"
-                      data-tour="product-chatgpt"
-                      className="rounded-full bg-white shadow-lg"
-                      onClick={onCopyProductsForChatGpt}
-                    >
-                      <span className="flex items-center justify-center gap-2">
-                        <MdContentCopy /> Copiar para ChatGPT
-                      </span>
-                    </ButtonSecondary>
-                  </>
-                )}
-                <ButtonGeneral
-                  data-tour="product-create"
-                  className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
-                  disabled={!isOnline}
-                  title={
-                    isOnline
-                      ? "Crear producto"
-                      : "Crear productos necesita conexión a internet"
-                  }
-                  onClick={() => {
-                    if (requireOnline("Crear productos necesita conexión a internet")) {
-                      setModalCreateItem(true);
-                    }
-                  }}
-                  children={
-                    <>
-                      <svg
-                        className="w-6 h-6"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                          d="M12 6v12M6 12h12"
-                        />
-                      </svg>
-                      <span>Crear un Producto</span>
-                    </>
-                  }
-                />
-              </div>
-            </div>
             <Pagination
               elementParams={elementParams}
               setElementParams={setElementParams}
@@ -906,13 +684,14 @@ export default function Hogar() {
 
         {active.listas && (
           <>
+            <div className="ux-house-section-heading"><div><h2>Listas de compra</h2><p>Prepara tu próxima compra o continúa una lista.</p></div><ButtonGeneral data-tour="list-create" disabled={!isOnline} onClick={() => { if (requireOnline("Crear listas necesita conexión a internet")) setModalCreateList(true); }}>＋ Crear lista</ButtonGeneral></div>
             <div
-              className={`flex w-full flex-row items-center gap-2 ${
+              className={`ux-house-search flex w-full flex-row items-center gap-2 ${
                 active.hogar && "hidden"
               }`}
             >
               <InputGeneral
-                placeholder="Nombre de la List..."
+                placeholder="Buscar listas..."
                 id="titleFindListMobile"
                 name="titleFindListMobile"
                 value={listSearchValue}
@@ -928,12 +707,13 @@ export default function Hogar() {
                 Borrar
               </button>
             </div>
-            <div className="grid md:grid-cols-2 md:gap-10 gap-5">
+            <div className="ux-house-lists grid md:grid-cols-2 gap-5">
               {isLoadingParamsMutateList && listRows.length === 0 && (
                 <div className="md:col-span-2">
                   <ListSkeleton rows={4} />
                 </div>
               )}
+              {listRows.length === 0 && !isLoadingParamsMutateList && <p className="ux-house-empty">No hay listas que coincidan. Puedes crear una nueva lista.</p>}
               {sortListsForHome(listRows).map((item) => {
                 return (
                   <CardList
@@ -951,47 +731,6 @@ export default function Hogar() {
                 );
               })}
             </div>
-            <div
-              className={`bottom-5 right-5 z-40 ${
-                listRows.length < 3 ? "static" : "fixed"
-              } ${listRows.length < 9 ? "md:static" : "md:fixed"} ${
-                listRows.length < 12 ? "lg:static" : "lg:fixed"
-              }`}
-            >
-              <ButtonGeneral
-                data-tour="list-create"
-                className="flex items-center gap-2 bg-[color:var(--color-primary)] text-white px-4 py-2 rounded-full shadow-lg hover:bg-blue-600"
-                disabled={!isOnline}
-                title={
-                  isOnline
-                    ? "Crear lista"
-                    : "Crear listas necesita conexión a internet"
-                }
-                onClick={() => {
-                  if (requireOnline("Crear listas necesita conexión a internet")) {
-                    setModalCreateList(true);
-                  }
-                }}
-                children={
-                  <>
-                    <svg
-                      className="w-6 h-6"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M12 6v12M6 12h12"
-                      />
-                    </svg>
-                    <span>Crear una Lista</span>
-                  </>
-                }
-              />
-            </div>
             <Pagination
               elementParams={elementParams}
               setElementParams={setElementParams}
@@ -1000,6 +739,7 @@ export default function Hogar() {
           </>
         )}
 
+        {exportText && <ModalFrame title="Copiar productos" onClose={() => setExportText("")} className="ux-house-export" footer={<ButtonSecondary onClick={() => setExportText("")}>Cerrar</ButtonSecondary>}><p>No se ha podido acceder al portapapeles. Selecciona el texto y cópialo para usarlo en ChatGPT.</p><textarea aria-label="Catálogo para copiar" readOnly value={exportText} onFocus={(event) => event.target.select()} /></ModalFrame>}
         {modalCreateList && (
           <ModalList
             onClickClosed={() => {
@@ -1007,6 +747,7 @@ export default function Hogar() {
               mutateFilterParamsList(elementParams);
             }}
             id_home={hogar_id}
+            onCreated={(list) => { if (list?.id) navigate(`/hogar/${hogar_id}/${list.id}/add`); }}
           />
         )}
         {modalCreateItem && (
@@ -1141,13 +882,10 @@ export default function Hogar() {
               setModalMember(false);
             }}
             onClickRed={() => {
-              const myMember = dataHogar.members.filter(
-                (member) => member.user_id === userContext.id
-              );
-              if (myMember[0].id) {
-                navigate("/home");
-              }
-              mutationDeleteMember.mutate(myMember[0].id);
+              if (!requireOnline("Salir del hogar necesita conexión a internet")) return;
+              const myMember = dataHogar.members.find((member) => member.user_id === userContext.id);
+              if (!myMember?.id) { toast.error("No se ha encontrado tu pertenencia al hogar"); return; }
+              mutationDeleteMember.mutate(myMember.id);
             }}
           />
         )}

@@ -16,19 +16,31 @@ export default function ImageSourceInputs({
     });
   };
 
+  const activateFile = (event, source) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    document.getElementById(`${id}-${source}`)?.click();
+  };
+
   return (
     <div className={`flex flex-wrap gap-2 ${className}`.trim()}>
       <label
         htmlFor={`${id}-camera`}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => activateFile(event, "camera")}
         data-tour={cameraTour}
-        className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
+        className="notapp-photo-source inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-xs font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-2 focus:outline-[color:var(--color-primary)] focus:outline-offset-2"
       >
         Hacer foto
       </label>
       <label
         htmlFor={`${id}-gallery`}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => activateFile(event, "gallery")}
         data-tour={galleryTour}
-        className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
+        className="notapp-photo-source inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-xs font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-2 focus:outline-[color:var(--color-primary)] focus:outline-offset-2"
       >
         Galería
       </label>

@@ -1,3 +1,6 @@
+import AuthLayout from "../components/Auth/AuthLayout";
+import AuthField from "../components/Auth/AuthField";
+import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
@@ -22,6 +25,7 @@ export default function VerifyRegistration() {
 
   const mutationVerify = useMutation({
     mutationFn: tryVerifyRegistration,
+    onError: () => setMessageInfo("No se ha podido verificar el código. Vuelve a intentarlo."),
     onSuccess: (response) => {
       if (response.token) {
         refetchUser();
@@ -34,6 +38,7 @@ export default function VerifyRegistration() {
 
   const mutationResend = useMutation({
     mutationFn: tryResendRegistrationCode,
+    onError: () => setMessageInfo("No se ha podido reenviar el código. Vuelve a intentarlo."),
     onSuccess: (response) => {
       if (response.expires_in_minutes) {
         setExpiresInMinutes(response.expires_in_minutes);
@@ -62,60 +67,19 @@ export default function VerifyRegistration() {
   };
 
   return (
-    <div className="max-w-80 mx-auto items-center min-h-screen flex flex-col">
-      <div className="flex flex-grow w-full items-center">
-        <div className="w-full space-y-6">
-          <div className="text-center">
-            <h2 className="text-2xl font-bold mb-3">Verifica tu email</h2>
-            <p className="text-sm text-gray-600">
-              Hemos enviado un código de 6 cifras a <strong>{email}</strong>.
-              Caduca en {expiresInMinutes} minutos.
-            </p>
-          </div>
-
-          {messageInfo && (
-            <div className="text-center bg-red-400 px-4 py-2 rounded-md">
-              <p className="text-white font-medium">{messageInfo}</p>
-            </div>
-          )}
-
-          <form onSubmit={onSubmit} className="space-y-5">
-            <InputGeneral
-              placeholder="Código de verificación"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(event) =>
-                setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-            />
-            <ButtonGeneral
-              loading={mutationVerify.isPending}
-              disabled={code.length !== 6}
-              type="submit"
-              className="text-white w-full"
-            >
-              Verificar y crear cuenta
-            </ButtonGeneral>
-          </form>
-
-          <div className="flex flex-col items-center gap-3 text-center">
-            <button
-              type="button"
-              onClick={onResend}
-              disabled={mutationResend.isPending}
-              className="text-sm font-semibold text-(--color-primary) disabled:opacity-50"
-            >
-              {mutationResend.isPending ? "Enviando..." : "Reenviar código"}
-            </button>
-            <Link to="/register" className="text-sm">
-              Volver al registro
-            </Link>
-          </div>
-        </div>
+    <AuthLayout title="Verifica tu correo" subtitle={<>Introduce el código de 6 cifras que hemos enviado a <strong>{email}</strong>.</>}>
+      <AuthMessage message={messageInfo} success={Boolean(messageInfo && /enviado/i.test(messageInfo))} />
+      <form onSubmit={onSubmit}>
+        <AuthField label="Código de verificación" id="registration-code">
+          <InputGeneral placeholder="000000" className="notapp-auth-otp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+        </AuthField>
+        <p className="notapp-auth-caption">El código caduca en {expiresInMinutes} minutos.</p>
+        <ButtonGeneral loading={mutationVerify.isPending} disabled={code.length !== 6} type="submit">Verificar y crear cuenta</ButtonGeneral>
+      </form>
+      <div className="notapp-auth-actions">
+        <button type="button" onClick={onResend} disabled={mutationResend.isPending}>{mutationResend.isPending ? "Enviando…" : "Reenviar código"}</button>
+        <Link to={inviteToken ? `/register-special?token=${encodeURIComponent(inviteToken)}` : (import.meta.env.VITE_REGISTER || "/register")}>Volver al registro</Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

@@ -27,14 +27,14 @@ export default function Layout() {
   // }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[color:var(--color-background)] text-[color:var(--color-text)] transition-colors">
+    <div className={`ux-app-shell${isFullscreenMenu ? " ux-fullscreen-menu" : ""}`}>
       <OnboardingTour />
       {!isFullscreenMenu && <Navbar />}
       <OfflineBanner />
       {isFullscreenMenu ? (
         <Outlet />
       ) : (
-        <main className="flex-grow container  mx-auto px-5 py-7  w-full max-w-6xl bg-[color:var(--color-background)] rounded-lg  ">
+        <main id="main-content" className="ux-app-main" tabIndex={-1}>
           {/* {window.location.pathname !== "/" && (
             <Link
               onClick={() => {

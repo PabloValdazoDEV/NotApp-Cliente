@@ -1,3 +1,7 @@
+import AuthLayout from "../components/Auth/AuthLayout";
+import AuthField from "../components/Auth/AuthField";
+import PasswordInput from "../components/Auth/PasswordInput";
+import AuthMessage from "../components/Auth/AuthMessage";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { tryForgotPassword, tryGoogleLogin, tryLogin } from "../api/auth";
@@ -41,6 +45,7 @@ export default function Login() {
         setMessageInfo(reponse.message);
       }
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -57,6 +62,7 @@ export default function Login() {
       }
       setMessageInfo(response.message);
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -74,6 +80,7 @@ export default function Login() {
         setMessageInfo(reponse.message);
       }
     },
+    onError: () => { setMessageInfo("No se ha podido completar la solicitud. Vuelve a intentarlo."); },
     onSettled: () => {
       setLoadingAnimation(false);
     },
@@ -87,7 +94,7 @@ export default function Login() {
   const onSubmitForgotPassword = (data) => {
     if (loadingAnimation) return;
     setLoadingAnimation(true);
-    mutationForgotPassword.mutate(data);
+    mutationForgotPassword.mutate({ email: data.email });
   };
 
   const onGoogleCredential = (credential) => {
@@ -107,169 +114,38 @@ export default function Login() {
     if (password) {
       setValue("password", password.trim());
     }
-  }, [password]);
+  }, [password, setValue]);
 
   return (
-    <>
-      <div className="max-w-80 mx-auto items-center min-h-screen flex flex-col">
-        <div className="flex flex-grow w-full gap-8 items-center">
-          {!forgotPassword ? (
-            <div className="w-full">
-              <h2 className="text-2xl font-bold mb-6 text-center">
-                Inicio de sesión
-              </h2>
-              <form
-                onSubmit={handleSubmit(onSubmitLogin)}
-                className="space-y-6 flex flex-col justify-center"
-              >
-                {messageInfo && (
-                  <div
-                    className={`text-center ${
-                      messageInfo === "Credenciales correctas"
-                        ? "bg-green-400 "
-                        : "bg-red-400"
-                    } px-4 py-2 rounded-md`}
-                  >
-                    <p className=" text-white font-medium ">{messageInfo}</p>
-                  </div>
-                )}
-
-                <div className=" relative">
-                  <InputGeneral
-                    placeholder="Email"
-                    type="email"
-                    id="email"
-                    name="email"
-                    {...register("email", { required: true })}
-                  />
-                  {errors.email && (
-                    <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                      Campo obligatorio
-                    </p>
-                  )}
-                </div>
-
-                <div className=" relative">
-                  <InputGeneral
-                    placeholder="Contraseña"
-                    type={showPassword ? "text" : "password"}
-                    id="password"
-                    name="password"
-                    autoComplete="new-password"
-                    {...register("password", {
-                      required: true,
-                      pattern: {
-                        value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm,
-                        message:
-                          "La contraseña no cumple los parametros minimos",
-                      },
-                    })}
-                  />
-                  {errors.password?.type === "required" && (
-                    <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                      Campo obligatorio
-                    </p>
-                  )}
-                  {errors.password?.type === "pattern" && (
-                    <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                      {errors.password.message}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center hover:scale-105"
-                  >
-                    {showPassword ? "🙊" : "🙈"}
-                  </button>
-                </div>
-                <a
-                  className="text cursor-pointer hover:text-[color:var(--color-primary)] hover:scale-102 no-underline"
-                  onClick={() => {
-                    setForgotPassword(true);
-                  }}
-                >
-                  ¿Has olvidado la contraseña?
-                </a>
-
-                <ButtonGeneral
-                  loading={loadingAnimation}
-                  children={"Ingresar"}
-                  type="submit"
-                  className="text-white"
-                />
-              </form>
-              {Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && (
-                <div className="mt-6 flex flex-col items-center gap-3">
-                  <span className="text-sm text-gray-500">o continúa con</span>
-                  <GoogleSignInButton
-                    onCredential={onGoogleCredential}
-                    disabled={loadingAnimation}
-                  />
-                </div>
-              )}
-              <p className="mt-6 text-center text-sm text-gray-500">
-                ¿No tienes una cuenta?{" "}
-                <Link to={registerPath} className="font-semibold">
-                  Regístrate
-                </Link>
-              </p>
-            </div>
-          ) : (
-            <div className="w-full">
-              <h2 className="text-2xl font-bold mb-6 text-center">
-                Escribe tu correo
-              </h2>
-              <form
-                onSubmit={handleSubmit(onSubmitForgotPassword)}
-                className="space-y-6 flex flex-col justify-center"
-              >
-                {messageInfo && (
-                  <div
-                    className={`text-center ${
-                      messageInfo === "Correo de recuperación enviado"
-                        ? "bg-green-400 "
-                        : "bg-red-400"
-                    } px-4 py-2 rounded-md`}
-                  >
-                    <p className=" text-white font-medium ">{messageInfo}</p>
-                  </div>
-                )}
-
-                <div className=" relative">
-                  <InputGeneral
-                    placeholder="Email"
-                    type="email"
-                    id="email"
-                    name="email"
-                    {...register("email", { required: true })}
-                  />
-                  {errors.email && (
-                    <p className="text-red-500 text-xs absolute top-[-18px] left-0">
-                      Campo obligatorio
-                    </p>
-                  )}
-                </div>
-                <a
-                  className="text cursor-pointer hover:text-[color:var(--color-primary)] hover:scale-102 no-underline"
-                  onClick={() => {
-                    setForgotPassword(false);
-                  }}
-                >
-                  Volver al login
-                </a>
-
-                <ButtonGeneral
-                  loading={loadingAnimation}
-                  children={"Recuperar cuenta"}
-                  type="submit"
-                  className="text-white"
-                />
-              </form>
-            </div>
-          )}
-        </div>
-      </div>
-    </>
+    <AuthLayout
+      title={forgotPassword ? "Recupera tu cuenta" : "Bienvenido de nuevo"}
+      subtitle={forgotPassword ? "Te enviaremos un enlace para cambiar tu contraseña." : "Tus hogares y listas, siempre a mano."}
+      footer={!forgotPassword && <p>¿No tienes una cuenta? <Link to={registerPath}>Crear cuenta</Link></p>}
+    >
+      <AuthMessage message={messageInfo} success={messageInfo === "Credenciales correctas" || messageInfo === "Correo de recuperación enviado"} />
+      {!forgotPassword ? (
+        <>
+          <form onSubmit={handleSubmit(onSubmitLogin)}>
+            <AuthField label="Correo electrónico" id="email" error={errors.email && "El correo es obligatorio"}>
+              <InputGeneral placeholder="tu@email.com" type="email" autoComplete="email" {...register("email", { required: true })} />
+            </AuthField>
+            <AuthField label="Contraseña" id="password" error={errors.password?.type === "required" ? "La contraseña es obligatoria" : errors.password?.message}>
+              <PasswordInput show={showPassword} onToggle={() => setShowPassword(!showPassword)} placeholder="Tu contraseña" autoComplete="current-password" {...register("password", { required: true, pattern: { value: /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{7,}$/gm, message: "La contraseña no cumple los requisitos mínimos" } })} />
+            </AuthField>
+            <button type="button" className="notapp-auth-link" onClick={() => { setMessageInfo(""); setForgotPassword(true); }}>¿Has olvidado tu contraseña?</button>
+            <ButtonGeneral loading={loadingAnimation} type="submit">Iniciar sesión</ButtonGeneral>
+          </form>
+          {Boolean(import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) && <><div className="notapp-auth-separator">o continúa con</div><div className="notapp-auth-google"><GoogleSignInButton onCredential={onGoogleCredential} disabled={loadingAnimation} /></div></>}
+        </>
+      ) : (
+        <form onSubmit={handleSubmit(onSubmitForgotPassword)}>
+          <AuthField label="Correo electrónico" id="email" error={errors.email && "El correo es obligatorio"}>
+            <InputGeneral placeholder="tu@email.com" type="email" autoComplete="email" {...register("email", { required: true })} />
+          </AuthField>
+          <ButtonGeneral loading={loadingAnimation} type="submit">Enviar enlace</ButtonGeneral>
+          <button type="button" className="notapp-auth-link" onClick={() => { setMessageInfo(""); setForgotPassword(false); }}>Volver a iniciar sesión</button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

@@ -1,45 +1,41 @@
 import ButtonGeneral from "../Buttons/ButtonGeneral";
+import ButtonSecondary from "../Buttons/ButtonSecondary";
+import ModalFrame from "./ModalFrame";
 
 export default function ModalGeneral({
-  titulo = "Titulo",
-  text = "Escibre algo",
+  titulo = "Confirmar",
+  text = "¿Quieres continuar?",
   textBtnGreen = "Aceptar",
   textBtnRed = "Cancelar",
   onClickGreen,
   onClickRed,
+  onClose,
+  loading = false,
 }) {
+  const greenIsCancel = /cancelar|volver/i.test(textBtnGreen);
+  const cancel = greenIsCancel ? onClickGreen : onClickRed;
+  const action = greenIsCancel ? onClickRed : onClickGreen;
+  const actionLabel = greenIsCancel ? textBtnRed : textBtnGreen;
+  const isDestructive = /borrar|eliminar|salir|rechazar/i.test(actionLabel);
   return (
-    <div className="fixed inset-0 bg-[color:var(--color-primary)]/10 backdrop-blur-sm z-60 flex items-center justify-center px-4">
-      <div className="w-full max-w-xs bg-[color:var(--color-background-object)] rounded-lg shadow-lg p-6 flex flex-col gap-5 items-center relative">
-        <h2 className="text-center">{titulo}</h2>
-        <p className="text-center">{text}</p>
-        <div className="flex flex-row gap-5 ">
-          <ButtonGeneral
-            onClick={onClickRed}
-            children={textBtnRed}
-            className="bg-red-500 hover:bg-red-600"
-          />
-          <ButtonGeneral onClick={onClickGreen} children={textBtnGreen} />
-        </div>
-        <button
-          onClick={onClickGreen}
-          className="text-sm bg-red-600 text-white px-2 py-2 rounded-3xl w-auto absolute top-[-20px] right-[-20px]"
-        >
-          <svg
-            className="w-8 h-8"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
-      </div>
-    </div>
+    <ModalFrame
+      title={titulo}
+      onClose={onClose || cancel}
+      busy={loading}
+      className="notapp-confirm"
+      width={440}
+      footer={
+        <>
+          <ButtonSecondary type="button" onClick={cancel} disabled={loading}>
+            {greenIsCancel ? textBtnGreen : textBtnRed}
+          </ButtonSecondary>
+          <ButtonGeneral type="button" onClick={action} loading={loading} className={isDestructive ? "notapp-modal-danger-button" : ""}>
+            {actionLabel}
+          </ButtonGeneral>
+        </>
+      }
+    >
+      <p>{text}</p>
+    </ModalFrame>
   );
 }
