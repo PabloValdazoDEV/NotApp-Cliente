@@ -54,6 +54,7 @@ export default function CardItemList({
     <div className="notapp-shopping-product">
       <h2>{product.name}</h2>
       {product.description?.trim() && <p className="notapp-shopping-description">{product.description}</p>}
+      {dataProv?.detail?.trim() && <p className="notapp-shopping-detail">{dataProv.detail}</p>}
       {tags.length > 0 && <div className="notapp-shopping-tags" aria-label="Etiquetas del producto">{[...new Set(tags)].map((tag) => <span key={tag}>{tag}</span>)}</div>}
       {type === "do" && <p className={`notapp-shopping-status ${bought ? "bought" : missing ? "missing" : ""}`}>
         {bought ? `${quantity} ${quantity === 1 ? "comprada" : "compradas"}` : partial ? `${purchased} ${purchased === 1 ? "comprada" : "compradas"} · ${remaining} ${missing ? remaining === 1 ? "no comprada" : "no compradas" : remaining === 1 ? "pendiente" : "pendientes"}` : missing ? `${quantity} ${quantity === 1 ? "no comprada" : "no compradas"}` : `${quantity} ${quantity === 1 ? "pendiente" : "pendientes"}`}
