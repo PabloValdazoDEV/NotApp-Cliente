@@ -33,6 +33,7 @@ a:hover { color: #164ed2; }
 .ux-avatar-link img { height: 100%; width: 100%; border-radius: 50%; object-fit: cover; }
 .ux-icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; border-radius: 10px; color: #64738b; font-size: 19px; }
 .ux-icon-button:hover { background: #f3f6fa; color: #19263d; }
+.ux-home-nav { display: none; }
 .ux-skip-link { position: fixed; top: -80px; left: 16px; background: white; padding: 12px; z-index: 100; }
 .ux-skip-link:focus { top: 10px; }
 .ux-footer { border-top: 1px solid var(--ux-border); background: transparent; }
@@ -69,6 +70,9 @@ a:hover { color: #164ed2; }
   .ux-primary-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; border-top: 1px solid var(--ux-border); background: #fff; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px)); margin: 0; gap: 8px; }
   .ux-nav-link { flex: 1; flex-direction: column; gap: 5px; padding: 7px 4px; font-size: 10px; min-height: 52px; }
   .ux-nav-icon { font-size: 20px; }
+  /* Dentro de un hogar: abajo, las secciones del hogar; Hogares y Perfil quedan arriba (logo y avatar). */
+  .ux-primary-nav.has-home-nav { display: none; }
+  .ux-home-nav { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; border-top: 1px solid var(--ux-border); background: #fff; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px)); margin: 0; gap: 8px; }
   .ux-account-actions { gap: 6px; }
   .ux-signout { font-size: 17px; }
   .ux-footer-inner { padding: 14px 16px; gap: 10px; }

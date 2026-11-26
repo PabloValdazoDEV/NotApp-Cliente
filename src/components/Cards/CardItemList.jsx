@@ -93,7 +93,7 @@ export default function CardItemList({
         <button type="button" data-tour="shopping-register-status" className={`notapp-shopping-basket ${bought ? "bought" : ""}`} aria-pressed={bought} aria-label={`${bought ? "Desmarcar" : "Marcar como comprado:"} ${product.name}`} title={bought ? "Comprado. Toca para desmarcar." : "Registrar compra"} onClick={basket}><BasketIcon checked={bought} /></button>
       </article>
       {purchaseStep && <PurchaseQuantityDialog itemList={dataProv} initialStep={purchaseStep} onClose={() => setPurchaseStep(null)} onSave={savePurchased} />}
-      {showImageModal && <ProductPhotoDialog product={product} onClose={() => setShowImageModal(false)} onItemUpdated={onItemUpdated} onEditPhoto={onImageClick} />}
+      {showImageModal && <ProductPhotoDialog product={product} onClose={() => setShowImageModal(false)} onItemUpdated={onItemUpdated} onEditPhoto={onImageClick} shopping={{ bought, missing, onTake: basket, onMissing: markMissing }} />}
     </>
   );
 }

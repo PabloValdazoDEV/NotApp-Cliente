@@ -8,7 +8,9 @@ import ButtonSecondary from "../Buttons/ButtonSecondary";
 import { updateItem } from "../../api/item";
 import { getProductImageUrl } from "../../utils/shoppingCompletion";
 
-export default function ProductPhotoDialog({ product, onClose, onItemUpdated, onEditPhoto }) {
+// shopping (opcional, durante la compra): { bought, missing, onTake, onMissing }.
+// Permite marcar el producto como cogido o no encontrado desde la foto; la ventana se cierra sola.
+export default function ProductPhotoDialog({ product, onClose, onItemUpdated, onEditPhoto, shopping }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const fileId = useId();
@@ -43,7 +45,12 @@ export default function ProductPhotoDialog({ product, onClose, onItemUpdated, on
       file: selectedFile, imageDelete: false,
     });
   };
-  const footer = <div className="notapp-shopping-dialog-footer"><ButtonSecondary type="button" disabled={mutation.isPending} onClick={onClose}>Cerrar</ButtonSecondary><ButtonGeneral type="button" disabled={!selectedFile} loading={mutation.isPending} onClick={upload}>Guardar foto</ButtonGeneral></div>;
+  const act = (action) => { onClose(); action(); };
+  const footer = selectedFile || !shopping
+    ? <div className="notapp-shopping-dialog-footer"><ButtonSecondary type="button" disabled={mutation.isPending} onClick={onClose}>Cerrar</ButtonSecondary><ButtonGeneral type="button" disabled={!selectedFile} loading={mutation.isPending} onClick={upload}>Guardar foto</ButtonGeneral></div>
+    : shopping.bought
+      ? <div className="notapp-shopping-dialog-footer"><ButtonSecondary type="button" onClick={() => act(shopping.onTake)}>Ya no lo llevo</ButtonSecondary><ButtonGeneral type="button" onClick={onClose}>Cerrar</ButtonGeneral></div>
+      : <div className="notapp-shopping-dialog-footer"><ButtonSecondary type="button" disabled={shopping.missing} onClick={() => act(shopping.onMissing)}>No lo encuentro</ButtonSecondary><ButtonGeneral type="button" onClick={() => act(shopping.onTake)}>Lo he cogido</ButtonGeneral></div>;
   return (
     <ModalFrame title={product.name} onClose={onClose} footer={footer} busy={mutation.isPending} className="notapp-photo-dialog" width="560px">
       {previewUrl || imageUrl ? <img className="notapp-product-view-photo" src={previewUrl || imageUrl} alt={`Foto de ${product.name}`} /> : <div className="notapp-product-view-empty"><FaCamera /> Sin foto todavía</div>}

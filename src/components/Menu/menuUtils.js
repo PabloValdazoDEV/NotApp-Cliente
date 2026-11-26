@@ -2,7 +2,7 @@
 
 export const DISH_KINDS = [
   { value: "RECIPE", label: "Receta", help: "Hay que cocinarla: suma sus ingredientes a la compra." },
-  { value: "FREE", label: "Sin receta", help: "Hay que prepararlo, pero no suma nada a la compra." },
+  { value: "FREE", label: "Sin receta", help: "Hay que prepararlo, pero no suma nada a la compra. Puedes guardar táperes." },
   { value: "LEFTOVER", label: "Sobras", help: "No se cocina: se come un táper que guardaste. No suma nada a la compra." },
   { value: "OUT", label: "Fuera", help: "No se come en casa. No suma nada a la compra." },
 ];
@@ -186,6 +186,9 @@ export const dishSummary = (dish, householdSize) => {
     const parts = [`${servings} ${servings === 1 ? "ración" : "raciones"}`];
     if (dish.extra_servings) parts.push(`${dish.extra_servings} ${dish.extra_servings === 1 ? "táper" : "táperes"}`);
     return parts.join(" · ");
+  }
+  if (dish.kind === "FREE" && dish.extra_servings) {
+    return `${dish.extra_servings} ${dish.extra_servings === 1 ? "táper" : "táperes"}`;
   }
   if (dish.kind === "LEFTOVER" && dish.leftover_of) {
     return `táper del ${formatDay(dish.leftover_of.date, { weekday: "long", day: "numeric" })}`;

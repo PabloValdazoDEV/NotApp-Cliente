@@ -81,6 +81,11 @@ export default function Home() {
   };
   const clearDrag = () => {
     window.clearTimeout(dragTimer.current);
+    if (drag.current?.card) {
+      drag.current.card.style.transform = "";
+      drag.current.card.style.zIndex = "";
+      drag.current.card.style.position = "";
+    }
     drag.current = null;
     setDraggingId(null);
     setDropTargetId(null);
@@ -101,19 +106,36 @@ export default function Home() {
     if (event.button !== 0) return;
     clearDrag();
     event.currentTarget.setPointerCapture(event.pointerId);
+    const card = event.currentTarget.closest("[data-order-home]");
+    const startY = event.clientY;
+    const startScroll = window.scrollY;
     dragTimer.current = window.setTimeout(() => {
-      drag.current = { homeId: home.id, targetId: null, after: false };
+      // La tarjeta sigue al dedo mientras se arrastra.
+      drag.current = { homeId: home.id, targetId: null, after: false, card, startY, startScroll, lastY: startY, warned: false };
+      if (card) { card.style.position = "relative"; card.style.zIndex = "30"; }
+      navigator.vibrate?.(15);
       setDraggingId(home.id);
-      setSortAnnouncement(`Ordenando ${home.name}. Arrastra dentro de su grupo.`);
-    }, event.pointerType === "touch" ? 330 : 80);
+      setSortAnnouncement(`Ordenando ${home.name}. Arrastra hasta otro hogar y suelta.`);
+    }, event.pointerType === "touch" ? 220 : 60);
   };
   const movePointerDrag = (event) => {
     if (!drag.current) return;
     event.preventDefault();
-    const target = document.elementsFromPoint(event.clientX, event.clientY).map((element) => element.closest("[data-order-home]")).find(Boolean);
-    const sourceHome = sortedHomes.find((home) => home.id === drag.current.homeId);
+    const current = drag.current;
+    current.lastY = event.clientY;
+    if (current.card) current.card.style.transform = `translateY(${event.clientY - current.startY + window.scrollY - current.startScroll}px) scale(1.02)`;
+    // La tarjeta arrastrada está debajo del dedo: se busca la primera que no sea ella.
+    const target = document.elementsFromPoint(event.clientX, event.clientY)
+      .map((element) => element.closest("[data-order-home]"))
+      .find((element) => element && element.dataset.orderHome !== current.homeId);
+    const sourceHome = sortedHomes.find((home) => home.id === current.homeId);
     const targetHome = sortedHomes.find((home) => home.id === target?.dataset.orderHome);
-    const allowed = targetHome && sourceHome && sourceHome.id !== targetHome.id && Boolean(sourceHome.is_favorite) === Boolean(targetHome.is_favorite);
+    const sameGroup = targetHome && sourceHome && Boolean(sourceHome.is_favorite) === Boolean(targetHome.is_favorite);
+    if (targetHome && !sameGroup && !current.warned) {
+      current.warned = true;
+      toast("Los hogares con estrella van siempre arriba. Quita o pon la estrella para moverlo a ese grupo.", { id: "home-order-group" });
+    }
+    const allowed = targetHome && sourceHome && sourceHome.id !== targetHome.id && sameGroup;
     drag.current.targetId = allowed ? targetHome.id : null;
     drag.current.after = allowed && sortedHomes.indexOf(sourceHome) < sortedHomes.indexOf(targetHome);
     setDropTargetId(allowed ? targetHome.id : null);

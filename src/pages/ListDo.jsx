@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import Cookies from "js-cookie";
 import toast from "react-hot-toast";
-import { getList, getListHome, updateItemList } from "../api/list";
+import { finishList, getList, getListHome, updateItemList } from "../api/list";
 import { getSocketUrl } from "../api/socket";
 import InputGeneral from "../components/Input/InputGeneral";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
@@ -117,6 +117,8 @@ function ListDoContent() {
   );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [closedLocally, setClosedLocally] = useState(null);
+  const [closingList, setClosingList] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [supermarket, setSupermarket] = useState("");
@@ -614,6 +616,19 @@ function ListDoContent() {
     }}>Deshacer</button>}</span>, { duration: 8000 });
   };
 
+  // «Cancelar»: da la compra por terminada sin pasar lo que falta a otra lista.
+  const listClosed = closedLocally ?? Boolean(sourceList?.listCheck);
+  const closeShopping = async () => {
+    setClosingList(true);
+    const response = await finishList(list_id, true);
+    setClosingList(false);
+    if (response.success === false) { toast.error(response.message); return; }
+    setClosedLocally(true);
+    queryClient.invalidateQueries({ queryKey: ["getListHome", hogar_id] });
+    toast.success("Compra cerrada");
+    navigate(`/hogar/${hogar_id}`);
+  };
+
   if (isLoading && items.length === 0) {
     return <ListSkeleton />;
   }
@@ -642,8 +657,10 @@ function ListDoContent() {
         <div className="notapp-shopping-summary-number">{summary.purchased}<small>de {summary.total} unidades</small></div>
         <div><ul className="notapp-shopping-stats"><li>{summary.purchased} compradas</li><li className="pending">{summary.pending} pendientes</li><li className="missing">{summary.missing} no compradas</li></ul><div className="notapp-shopping-progress" role="progressbar" aria-valuenow={summary.purchased} aria-valuemin={0} aria-valuemax={summary.total} aria-label="Unidades compradas"><span className="purchased" style={{ width: `${summary.purchased / summary.total * 100}%` }} /><span className="pending" style={{ width: `${summary.pending / summary.total * 100}%` }} /><span className="missing" style={{ width: `${summary.missing / summary.total * 100}%` }} /></div></div>
       </div>}
-      {complete && <div className="notapp-shopping-complete" role="status"><div><strong>Compra terminada</strong><p>{carriedTargetId ? "Lo que faltaba ya está guardado." : summary.missing ? `${summary.missing} ${summary.missing === 1 ? "unidad no comprada" : "unidades no compradas"}` : "Todo comprado"}</p></div>
-        {carriedTargetId ? <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}/${carriedTargetId}/add`)}>Ver lista</ButtonSecondary> : summary.missing > 0 ? <ButtonGeneral disabled={!isOnline || pendingActions.length > 0} onClick={() => setModalCarry(true)}>{pendingActions.length ? "Guardando…" : "Guardar lo que falta"}</ButtonGeneral> : <ButtonGeneral disabled={!isOnline} onClick={() => setModalNewList(true)}>Crear lista</ButtonGeneral>}
+      {complete && <div className="notapp-shopping-complete" role="status"><div><strong>Compra finalizada</strong><p>{carriedTargetId ? "Lo que faltaba ya está en otra lista." : summary.missing && !listClosed ? `${summary.missing === 1 ? "Falta 1 unidad" : `Faltan ${summary.missing} unidades`}. ¿Continúas con otra compra?` : summary.missing ? "Cerrada sin lo que faltaba." : "Todo comprado"}</p></div>
+        {carriedTargetId ? <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}/${carriedTargetId}/add`)}>Ver lista</ButtonSecondary>
+          : summary.missing > 0 && !listClosed ? <div className="notapp-shopping-complete-actions"><ButtonSecondary disabled={!isOnline || pendingActions.length > 0 || closingList} onClick={closeShopping}>Cancelar</ButtonSecondary><ButtonGeneral disabled={!isOnline || pendingActions.length > 0 || closingList} onClick={() => setModalCarry(true)}>{pendingActions.length ? "Guardando…" : "Continuar con otra compra"}</ButtonGeneral></div>
+          : <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}`)}>Volver al hogar</ButtonSecondary>}
       </div>}
       <div className="notapp-shopping-tools"><div><InputGeneral value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar producto…" aria-label="Buscar producto en la compra" /></div><ButtonSecondary className="notapp-filter-button" type="button" aria-expanded={showFilters} aria-controls="shopping-filters" onClick={() => setShowFilters((value) => !value)}><span><FaSlidersH /> Filtros{hasFilters ? " ·" : ""}</span></ButtonSecondary></div>
       {showFilters && <div id="shopping-filters" className="notapp-shopping-filters">

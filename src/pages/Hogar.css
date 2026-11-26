@@ -2,3 +2,11 @@
 @media(max-width:650px){.ux-home-page{gap:15px}.ux-house-back{margin-bottom:12px;font-size:11px}.ux-house-title{gap:10px}.ux-house-photo{width:48px;height:48px;min-width:48px;border-radius:11px}.ux-house-title h1{font-size:23px}.ux-house-title p{font-size:11px;gap:5px}.ux-house-plan{font-size:9px;padding:2px 6px}.ux-house-manage summary{padding:9px 10px;font-size:10px;gap:4px}.ux-house-manage summary svg{font-size:17px}.ux-house-tabs{gap:23px;margin-top:18px}.ux-house-tabs button{font-size:11px;padding-bottom:10px}.ux-house-section-heading h2{font-size:18px}.ux-house-section-heading p{font-size:11px;max-width:220px}.ux-house-section-heading>button{font-size:10px;padding:8px 11px}.ux-house-section-heading{align-items:flex-start}.ux-house-product-actions{gap:7px}.ux-house-product-actions button{font-size:10px;padding:8px 10px}.ux-house-products>article{padding:12px;gap:10px}.ux-house-products>article>button{height:68px;width:54px}.ux-house-products>article h2{font-size:14px}.ux-house-products>article p{font-size:11px;line-height:1.5}.ux-house-products>article>div>div:first-child>button{font-size:10px;padding:7px 8px}.ux-house-filters{gap:9px}.ux-house-filters select{font-size:11px}}
 @media(max-width:360px){.ux-house-title h1{font-size:21px}.ux-house-manage summary>span{display:none}.ux-house-manage summary{width:44px;padding:0}.ux-house-tabs{gap:20px}.ux-house-products>article>div>div:first-child>button>span{display:none}.ux-house-products>article>div>div:first-child>button{width:44px;padding:0}}
 .ux-house-products>article>div>div:last-child>div>span{font-size:10px;font-weight:500;line-height:1.6;padding:3px 7px;border:1px solid #dbe4f0;background:#f4f7fb!important;color:#52637e}
+
+@media(max-width:767px){.ux-house-tabs{display:none}}
+/* Gestionar: rueda pequeña en lugar del botón con texto */
+.ux-house-manage summary{width:44px;height:44px;min-height:44px;padding:0;border:0;background:#f1f4f9;border-radius:11px;color:#586e8f}
+.ux-house-manage summary:hover{background:#e8eef8;color:#17233c}
+.ux-house-manage summary svg{font-size:20px}
+.ux-house-manage-menu{top:50px}
+@media(max-width:767px){.ux-house-back{display:none}}

@@ -22,7 +22,6 @@ import Profile from "./pages/Profile";
 import Invitations from "./pages/Invitations";
 import ListDo from "./pages/ListDo";
 import ListAdd from "./pages/ListAdd";
-import Menu from "./pages/Menu";
 import PublicMenu from "./pages/PublicMenu";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import CookiesPolicy from "./pages/CookiesPolicy";
@@ -52,9 +51,10 @@ function LegacyHogarRoute() {
   const location = useLocation();
   return <Navigate to={`/hogar/${hogar_id}${location.search}${location.hash}`} replace />;
 }
+// El menú es una sección más del hogar.
 function HomeMenuRoute() {
   const { hogar_id } = useParams();
-  return <Menu key={hogar_id} />;
+  return <Navigate to={`/hogar/${hogar_id}?element=menu`} replace />;
 }
 function ListAddRoute() {
   const { hogar_id, list_id } = useParams();

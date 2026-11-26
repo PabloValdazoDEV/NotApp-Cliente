@@ -157,3 +157,7 @@
 .notapp-preparation-name>div:last-child{gap:6px}
 
 .notapp-shopping-detail{font-size:11px;font-weight:600;color:#1d4ed8;line-height:1.4;overflow-wrap:anywhere;margin:2px 0 0}
+.notapp-shopping-complete{flex-wrap:wrap}
+.notapp-shopping-complete-actions{display:flex;gap:8px;flex-wrap:wrap}
+.notapp-shopping-complete-actions button{min-height:44px;font-size:12px}
+@media(max-width:520px){.notapp-shopping-complete-actions{width:100%}.notapp-shopping-complete-actions button{flex:1}}

@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FaUserGroup } from "react-icons/fa6";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHome, deleteHome } from "../api/home";
@@ -30,11 +30,13 @@ import { MdContentCopy } from "react-icons/md";
 import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
 import useOnlineStatus from "../hooks/useOnlineStatus";
 import { isShoppingComplete } from "../utils/shoppingCompletion";
-import { MdMoreHoriz, MdOutlineHome } from "react-icons/md";
+import { MdOutlineHome } from "react-icons/md";
+import { FiSettings } from "react-icons/fi";
 import "./Hogar.css";
 import ModalFrame from "../components/Modal/ModalFrame";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { buildProductsExportPrompt } from "../utils/chatgpt";
+import MenuV2 from "./MenuV2";
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
@@ -108,6 +110,7 @@ export default function Hogar() {
     hogar: elementParams.element === "hogar",
     productos: elementParams.element === "productos" ? true : false,
     listas: elementParams.element === "lista" ? true : false,
+    menu: elementParams.element === "menu",
   });
   const [productSearchValue, setProductSearchValue] = useState(
     searchParams.get("name") || ""
@@ -123,11 +126,12 @@ export default function Hogar() {
       hogar: section === "hogar",
       productos: section === "productos",
       listas: section === "lista",
+      menu: section === "menu",
     };
 
     setActive(nextActive);
     setElementParams({
-      element: section === "lista" ? "lista" : section === "productos" ? "productos" : "hogar",
+      element: ["lista", "productos", "menu"].includes(section) ? section : "hogar",
       page: 1,
       name: "",
       title: "",
@@ -249,9 +253,18 @@ export default function Hogar() {
     }
   }, [dataHogar, userContext]);
 
+  // La barra de abajo cambia de sección cambiando ?element= en la dirección.
+  const urlElement = searchParams.get("element") || "lista";
+  const lastUrlElement = useRef(urlElement);
+  useEffect(() => {
+    if (urlElement === lastUrlElement.current) return;
+    lastUrlElement.current = urlElement;
+    if (urlElement !== elementParams.element) setHogarSection(urlElement);
+  }, [urlElement, elementParams.element, setHogarSection]);
+
   useEffect(() => {
     const setTourSection = (event) => {
-      if (["hogar", "lista", "productos"].includes(event.detail)) {
+      if (["hogar", "lista", "productos", "menu"].includes(event.detail)) {
         setHogarSection(event.detail);
       }
     };
@@ -489,8 +502,9 @@ export default function Hogar() {
               </div>
             </div>
             <details className="ux-house-manage">
-              <summary aria-label={`Gestionar ${dataHogar.name}`}><span>Gestionar</span><MdMoreHoriz aria-hidden="true" /></summary>
+              <summary data-tour="hogar-manage" aria-label={`Gestionar ${dataHogar.name}`} title="Gestionar hogar"><FiSettings aria-hidden="true" /></summary>
               <div className="ux-house-manage-menu">
+                {(isOwner || isAdmin) && <button type="button" onClick={(event) => { event.currentTarget.closest("details").open = false; setHogarSection("hogar"); }}>Miembros e invitaciones</button>}
                 {(isOwner || isAdmin) && <button type="button" disabled={!isOnline} onClick={(event) => { if (requireOnline("Editar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalEditHogar(true); } }}>Editar hogar</button>}
                 {isOwner ? <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Eliminar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalDeleteHogar(true); } }}>Eliminar hogar</button> : <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Salir del hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalMember(true); } }}>Salir del hogar</button>}
               </div>
@@ -499,8 +513,7 @@ export default function Hogar() {
           <nav data-tour="hogar-tabs" className="ux-house-tabs" aria-label="Secciones del hogar">
             <button type="button" data-tour="hogar-lists-tab" className={active.listas ? "is-active" : ""} aria-pressed={active.listas} onClick={() => setHogarSection("lista")}>Listas</button>
             <button type="button" data-tour="hogar-products-tab" className={active.productos ? "is-active" : ""} aria-pressed={active.productos} onClick={() => setHogarSection("productos")}>Productos</button>
-            <button type="button" data-tour="hogar-menu-tab" onClick={() => navigate(`/hogar/${hogar_id}/menu`)}>Menú</button>
-            {(isOwner || isAdmin) && <button type="button" data-tour="hogar-members-tab" className={active.hogar ? "is-active" : ""} aria-pressed={active.hogar} onClick={() => setHogarSection("hogar")}>Miembros</button>}
+            <button type="button" data-tour="hogar-menu-tab" className={active.menu ? "is-active" : ""} aria-pressed={active.menu} onClick={() => setHogarSection("menu")}>Menú</button>
           </nav>
         </header>
 
@@ -518,6 +531,7 @@ export default function Hogar() {
             Ha habido un error, recarga la página.
           </div>
         )}
+        {active.menu && <MenuV2 embedded homeId={hogar_id} />}
         {active.hogar && (isOwner || isAdmin) && (
           <div className="ux-home-members"><HogarMembers dataHogar={dataHogar} /></div>
         )}

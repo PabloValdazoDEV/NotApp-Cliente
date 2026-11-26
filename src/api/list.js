@@ -134,3 +134,13 @@ export const getAllItemList = async (params) => {
     return { success: false, message: error.response.data.message };
   }
 };
+
+// Da por terminada una compra sin pasar lo que falta a otra lista (finished=false la reabre).
+export const finishList = async (list_id, finished = true) => {
+  try {
+    const response = await api.post(`/list/finish/${list_id}`, { finished });
+    return response.data;
+  } catch (error) {
+    return { success: false, message: error.response?.data?.message || "No se ha podido cerrar la compra" };
+  }
+};

@@ -1,12 +1,10 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import OnboardingTour from "./Onboarding/OnboardingTour";
 import OfflineBanner from "./OfflineBanner";
 
 export default function Layout() {
-  const location = useLocation();
-  const isFullscreenMenu = /^\/hogar\/[^/]+\/menu\/?$/.test(location.pathname);
 
   // useEffect(() => {
   //   const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -27,14 +25,11 @@ export default function Layout() {
   // }, []);
 
   return (
-    <div className={`ux-app-shell${isFullscreenMenu ? " ux-fullscreen-menu" : ""}`}>
+    <div className="ux-app-shell">
       <OnboardingTour />
-      {!isFullscreenMenu && <Navbar />}
+      <Navbar />
       <OfflineBanner />
-      {isFullscreenMenu ? (
-        <Outlet />
-      ) : (
-        <main id="main-content" className="ux-app-main" tabIndex={-1}>
+      <main id="main-content" className="ux-app-main" tabIndex={-1}>
           {/* {window.location.pathname !== "/" && (
             <Link
               onClick={() => {
@@ -47,8 +42,7 @@ export default function Layout() {
           )} */}
           <Outlet />
         </main>
-      )}
-      {!isFullscreenMenu && <Footer />}
+      <Footer />
     </div>
   );
 }

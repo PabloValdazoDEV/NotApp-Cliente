@@ -47,6 +47,9 @@ export const deleteRecipe = (recipeId) => request("delete", `${base}/recipes/${r
 export const previewRecipeImport = (homeId, text) => request("post", `${base}/home/${homeId}/recipes/import/preview`, { text });
 export const importRecipes = (homeId, recipes) => request("post", `${base}/home/${homeId}/recipes/import`, { recipes });
 
+export const previewMenuImportV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import/preview`, data);
+export const importMenuV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import`, data);
+
 export const previewShopping = (homeId, data) => request("post", `${base}/home/${homeId}/shopping/preview`, data);
 export const applyShopping = (homeId, data) => request("post", `${base}/home/${homeId}/shopping/apply`, data);
 
