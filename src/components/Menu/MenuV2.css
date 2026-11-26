@@ -329,3 +329,7 @@ button.mn-pill[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff}
 .mn-import-recipes small{font-size:12px;color:#52637e}
 .mn-import-mode{display:flex;flex-direction:column;gap:8px}
 .mn-import-hint{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px;padding:12px 14px;border-radius:14px;background:#eef2f7;font-size:13px;color:#334155}
+
+/* Receta abierta desde un plato del menú */
+.mn-dish-context{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:14px;background:#eaf1ff;color:#1e3a8a;font-size:13px}
+.mn-dish-context strong{font-size:14px;color:#1e293b}

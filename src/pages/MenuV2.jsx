@@ -13,7 +13,7 @@ import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import ModalFrame from "../components/Modal/ModalFrame";
 import {
-  KIND_BADGES, addDaysIso, buildPeople, capitalize, dishMatchesPerson, dishSummary, formatDay,
+  KIND_BADGES, addDaysIso, buildPeople, capitalize, dishMatchesPerson, dishServings, dishSummary, formatDay,
   longDay, shortWeekday, slotsForDay, weekDays, weekRangeLabel, weekStartIso,
 } from "../components/Menu/menuUtils";
 import { DishAvatars } from "../components/Menu/v2/shared";
@@ -151,7 +151,27 @@ export default function MenuV2({ homeId: homeIdProp }) {
   }
 
   const close = () => setSheet(null);
-  const openDish = (dish) => setSheet({ type: "dish", dish });
+  // Un plato con receta abre la receta con las cantidades de ese día; el resto, la ficha del plato.
+  const openDish = (dish) => setSheet(dish.kind === "RECIPE" && dish.recipe_id
+    ? { type: "recipe", recipeId: dish.recipe_id, dish }
+    : { type: "dish", dish });
+  const dishContextFor = (dish) => {
+    if (!dish) return null;
+    const diners = (dish.user_ids?.length || 0) + (dish.diner_ids?.length || 0);
+    const home = diners || (dish.guests ? 0 : Math.max(1, householdSize));
+    const parts = [];
+    if (home) parts.push(`${home} de casa`);
+    if (dish.guests) parts.push(`${dish.guests} extra`);
+    if (dish.extra_servings) parts.push(`${dish.extra_servings} ${dish.extra_servings === 1 ? "táper" : "táperes"}`);
+    const mealName = mealTypes.find((type) => type.id === dish.meal_type_id)?.name
+      || hiddenTypes.find((type) => type.id === dish.meal_type_id)?.name || "Plato";
+    return {
+      servings: dishServings(dish, householdSize),
+      label: `${mealName} · ${capitalize(longDay(dish.date))}`,
+      detail: parts.join(" + "),
+      onEditDish: () => setSheet({ type: "dish", dish }),
+    };
+  };
   const addDish = (day, mealTypeId, extra = {}) => {
     if (!isOnline) { toast.error("Planificar necesita conexión a internet"); return; }
     setSheet({ type: "dish", defaults: { date: day, meal_type_id: mealTypeId, ...extra } });
@@ -400,13 +420,15 @@ export default function MenuV2({ homeId: homeIdProp }) {
           isOnline={isOnline}
           onClose={close}
           onCreateRecipe={() => setSheet({ type: "newRecipe", returnTo: sheet })}
-          onOpenRecipe={(recipeId) => setSheet({ type: "recipe", recipeId })}
+          onOpenRecipe={(recipeId) => setSheet({ type: "recipe", recipeId, dish: sheet.dish?.recipe_id === recipeId ? sheet.dish : null })}
         />
       )}
       {sheet?.type === "recipe" && (
         <RecipeSheet
           homeId={homeId}
+          key={`${sheet.recipeId}-${sheet.dish?.id || ""}`}
           recipeId={sheet.recipeId}
+          dishContext={dishContextFor(sheet.dish)}
           isOnline={isOnline}
           onClose={close}
           onPlan={(recipe) => { setView("day"); addDish(date, mealTypes.find((type) => type.active)?.id, { kind: "RECIPE", recipe_id: recipe.id }); }}

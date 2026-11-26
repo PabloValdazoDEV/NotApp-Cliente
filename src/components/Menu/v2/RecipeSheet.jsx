@@ -194,7 +194,9 @@ const formToPayload = (form) => {
   };
 };
 
-export default function RecipeSheet({ homeId, recipeId, startEditing = false, isOnline, onClose, onCreated, onPlan, onShop }) {
+// dishContext (opcional): la receta se abre desde un plato del menú y se
+// muestra con las raciones de ese día ({ servings, label, detail, onEditDish }).
+export default function RecipeSheet({ homeId, recipeId, startEditing = false, dishContext = null, isOnline, onClose, onCreated, onPlan, onShop }) {
   const queryClient = useQueryClient();
   const isNew = !recipeId;
   const [editing, setEditing] = useState(isNew || startEditing);
@@ -210,7 +212,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, is
   const recipe = recipeQuery.data?.recipe;
   const history = recipeQuery.data?.history;
   if (recipe && editing && !form) setForm(toForm(recipe));
-  const shownServings = servings ?? recipe?.servings ?? 1;
+  const shownServings = servings ?? dishContext?.servings ?? recipe?.servings ?? 1;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["menuV2", homeId] });
@@ -267,7 +269,12 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, is
 
   if (!recipe) {
     return (
-      <ModalFrame title="Receta" onClose={onClose} width="640px">
+      <ModalFrame
+        title="Receta"
+        onClose={onClose}
+        width="640px"
+        footer={dishContext ? <div className="mn-sheet-actions"><div className="mn-actions-main"><button type="button" className="mn-primary" onClick={dishContext.onEditDish}>Editar plato</button></div></div> : undefined}
+      >
         <p className="mn-help">{recipeQuery.isError ? errorMessage(recipeQuery.error, "No se ha podido cargar la receta.") : "Cargando receta…"}</p>
       </ModalFrame>
     );
@@ -276,7 +283,15 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, is
   const factor = shownServings / recipe.servings;
   const toBuy = recipe.ingredients.filter((ingredient) => !ingredient.pantry);
   const pantry = recipe.ingredients.filter((ingredient) => ingredient.pantry);
-  const footer = confirmDelete ? (
+  const editRecipe = () => { setForm(toForm(recipe)); setEditing(true); };
+  const footer = dishContext ? (
+    <div className="mn-sheet-actions">
+      <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>Editar receta</button>
+      <div className="mn-actions-main">
+        <button type="button" className="mn-primary" onClick={dishContext.onEditDish}>Editar plato</button>
+      </div>
+    </div>
+  ) : confirmDelete ? (
     <div className="mn-sheet-actions">
       <span className="mn-actions-note">Se borra del recetario. Los platos que la usaban conservan una copia.</span>
       <div className="mn-actions-main">
@@ -287,7 +302,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, is
   ) : (
     <div className="mn-sheet-actions">
       <button type="button" className="mn-danger" onClick={() => setConfirmDelete(true)} disabled={busy}>Borrar</button>
-      <button type="button" className="mn-secondary" onClick={() => { setForm(toForm(recipe)); setEditing(true); }} disabled={!isOnline}>Editar</button>
+      <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>Editar</button>
       <div className="mn-actions-main">
         {onShop && <button type="button" className="mn-secondary" onClick={() => onShop(recipe, shownServings)} disabled={!isOnline}>A la compra</button>}
         {onPlan && <button type="button" className="mn-primary" onClick={() => onPlan(recipe)} disabled={!isOnline}>Planificar</button>}
@@ -320,6 +335,12 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, is
           {recipe.tags?.map((tag) => <span className="mn-tag" key={tag}>{tag}</span>)}
         </div>
 
+        {dishContext && (
+          <div className="mn-dish-context">
+            <strong>{dishContext.label}</strong>
+            <span>{dishContext.detail} · cantidades para {dishContext.servings} {dishContext.servings === 1 ? "ración" : "raciones"}</span>
+          </div>
+        )}
         <div className="mn-stepper-row">
           <span>Raciones<small>La receta original es para {recipe.servings}</small></span>
           <Stepper value={shownServings} onChange={setServings} min={1} max={200} label="Raciones" />
