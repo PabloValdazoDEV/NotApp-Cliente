@@ -1,3 +1,4 @@
+import { MdChevronLeft, MdChevronRight } from "react-icons/md";
 import { getPaginatedRows, getPaginationMeta } from "../../utils/pagination";
 
 export default function Pagination({
@@ -30,72 +31,22 @@ export default function Pagination({
     return null;
   }
 
+  const goTo = (page) => setElementParams({ ...elementParams, page });
+
   return (
-    <div className="flex flex-row justify-center items-center w-full py-5 gap-3">
-      <button
-        onClick={() =>
-          setElementParams({
-            ...elementParams,
-            page: currentPage - 1,
-          })
-        }
-        className={`bg-[color:var(--color-primary)] text-sm text-white px-3 py-2 rounded  ${
-          !canGoPrevious
-            ? "bg-[color:var(--color-primary)]/50"
-            : "cursor-pointer transition-transform duration-200 hover:scale-105"
-        }`}
-        disabled={!canGoPrevious}
-      >
-        Anterior
+    <nav className="ux-pagination" aria-label="Páginas">
+      <button type="button" onClick={() => goTo(currentPage - 1)} disabled={!canGoPrevious}>
+        <MdChevronLeft aria-hidden="true" />
+        <span>Anterior</span>
       </button>
-      {canGoPrevious && (
-        <button
-          onClick={() =>
-            setElementParams({
-              ...elementParams,
-              page: currentPage - 1,
-            })
-          }
-          className="bg-[color:var(--color-primary)] text-sm text-white px-3 py-2 rounded cursor-pointer transition-transform duration-200 hover:scale-105"
-        >
-          {currentPage - 1}
-        </button>
-      )}
-      <button
-        disabled
-        className="bg-[color:var(--color-primary)]/50 text-sm text-white px-3 py-2 rounded"
-      >
-        {currentPage}
+      <span className="ux-pagination-current" aria-current="page">
+        <span className="ux-pagination-word">Página </span>{currentPage}
+        {resolvedTotalPages ? ` de ${resolvedTotalPages}` : ""}
+      </span>
+      <button type="button" onClick={() => goTo(currentPage + 1)} disabled={!canGoNext}>
+        <span>Siguiente</span>
+        <MdChevronRight aria-hidden="true" />
       </button>
-      {canGoNext && (
-        <button
-          onClick={() =>
-            setElementParams({
-              ...elementParams,
-              page: currentPage + 1,
-            })
-          }
-          className="bg-[color:var(--color-primary)] text-sm text-white px-3 py-2 rounded cursor-pointer transition-transform duration-200 hover:scale-105"
-        >
-          {currentPage + 1}
-        </button>
-      )}
-      <button
-        onClick={() =>
-          setElementParams({
-            ...elementParams,
-            page: currentPage + 1,
-          })
-        }
-        className={`bg-[color:var(--color-primary)] text-sm text-white px-3 py-2 rounded  ${
-          !canGoNext
-            ? "bg-[color:var(--color-primary)]/50"
-            : "cursor-pointer transition-transform duration-200 hover:scale-105"
-        }`}
-        disabled={!canGoNext}
-      >
-        Siguiente
-      </button>
-    </div>
+    </nav>
   );
 }

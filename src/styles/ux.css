@@ -85,3 +85,20 @@ a:hover { color: #164ed2; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Paginación, etiquetas y botón «Añadir» con el mismo estilo que el resto */
+.ux-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:16px 0 4px}
+.ux-pagination button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:8px 14px;border:1px solid #ced9e9;border-radius:10px;background:#fff;color:#34445e;font-size:13px;font-weight:500;cursor:pointer}
+.ux-pagination button svg{font-size:20px}
+.ux-pagination button:hover:not(:disabled){background:#f2f6fc;border-color:#b9c8de}
+.ux-pagination button:disabled{opacity:.45;cursor:default}
+.ux-pagination button:focus-visible{outline:3px solid #163d9b;outline-offset:2px}
+.ux-pagination-current{font-size:13px;color:#52637e;text-align:center;white-space:nowrap}
+@media(max-width:420px){.ux-pagination-word{display:none}.ux-pagination button{padding:8px 12px}}
+.ux-pill{display:inline-flex;align-items:center;font-size:11px;font-weight:500;line-height:1.6;padding:2px 8px;border:1px solid #dbe4f0;border-radius:6px;background:#f4f7fb;color:#52637e;white-space:nowrap}
+.ux-add-to-list{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--color-primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.ux-add-to-list svg{font-size:18px}
+.ux-add-to-list:hover:not(:disabled){background:#1d4fd0}
+.ux-add-to-list:disabled{opacity:.55;cursor:default}
+.ux-add-to-list:focus-visible{outline:3px solid #163d9b;outline-offset:2px}
+.notapp-product-photo.is-static{cursor:default}

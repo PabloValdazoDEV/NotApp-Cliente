@@ -43,7 +43,7 @@ export default function CardItem({ data, active, editClick, onImageClick }) {
         <button
           type="button"
           onClick={onImageClick}
-          className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 hover:border-(--color-primary) hover:text-(--color-primary) sm:h-28 sm:w-28"
+          className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-[#dce5f0] bg-[#f0f4f9] text-[#536b90] hover:border-(--color-primary) hover:text-(--color-primary) sm:h-28 sm:w-28"
           title="Añadir imagen"
           aria-label="Añadir imagen del producto"
         >

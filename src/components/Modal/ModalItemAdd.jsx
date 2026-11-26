@@ -4,7 +4,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import InputGeneral from "../Input/InputGeneral";
 import ButtonGeneral from "../Buttons/ButtonGeneral";
-import PillGenerical from "../Pill/PillGenerical";
 import Pagination from "../Pagination/Pagination";
 import { addItemToList } from "../../api/list";
 import { filterParamsItems } from "../../api/item";
@@ -13,11 +12,13 @@ import ModalItem from "./ModalItem";
 import { getPaginatedRows, getPaginationMeta } from "../../utils/pagination";
 import { ListSkeleton } from "../Skeleton/Skeleton";
 import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
+import { CATEGORY_LABELS } from "../../constants/categories";
+import { FaCamera } from "react-icons/fa6";
+import "../Shopping/ShoppingLook.css";
 import { createMutationId } from "../../utils/offlineShopping";
 import {
   MdAdd,
   MdOutlineAddShoppingCart,
-  MdOutlineImage,
   MdOutlineRemove,
 } from "react-icons/md";
 
@@ -223,122 +224,57 @@ export default function ModalItemAdd({
                       import.meta.env.VITE_NAME_CLOUDINARY
                     }/image/upload/f_auto,q_auto,w_500/${item.image}`
                   : "";
-                const hasExtraInfo =
-                  Boolean(item.price) ||
-                  (item.supermarket && item.supermarket !== "CUALQUIERA") ||
-                  item.categories?.length > 0;
+                const tags = [
+                  ...(item.categories || []).map((value) => CATEGORY_LABELS[value] || value),
+                  ...(item.supermarket && item.supermarket !== "CUALQUIERA" ? [SUPERMARKET_LABELS[item.supermarket] || item.supermarket] : []),
+                  ...(item.price ? [`${String(item.price).replace(".", ",")} €`] : []),
+                ];
 
                 return (
-                  <article
-                    key={item.id}
-                    className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2.5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
-                  >
-                    <div className="flex gap-2.5">
-                      {itemImageUrl ? (
-                        <img
-                          src={itemImageUrl}
-                          alt={item.name}
-                          className="h-16 w-16 shrink-0 rounded-lg object-cover sm:h-20 sm:w-20"
-                        />
-                      ) : (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500 sm:h-20 sm:w-20">
-                          <MdOutlineImage className="text-xl" />
+                  <article key={item.id} className="notapp-preparation-row">
+                    <div className="notapp-product-photo is-static">
+                      {itemImageUrl ? <img src={itemImageUrl} alt={`Foto de ${item.name}`} loading="lazy" /> : <FaCamera aria-hidden="true" />}
+                    </div>
+                    <div className="notapp-shopping-product">
+                      <h2>{item.name}</h2>
+                      {description && <p className="notapp-shopping-description">{description}</p>}
+                      {tags.length > 0 && (
+                        <div className="notapp-shopping-tags" aria-label="Etiquetas del producto">
+                          {[...new Set(tags)].map((tag) => <span key={tag}>{tag}</span>)}
                         </div>
                       )}
-
-                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <h2 className="break-words text-base font-bold leading-tight text-gray-950">
-                          {item.name}
-                        </h2>
-                        {description && (
-                          <p className="break-words text-xs leading-snug text-gray-600">
-                            {description}
-                          </p>
-                        )}
-                        {hasExtraInfo && (
-                          <div className="flex min-w-0 flex-wrap gap-1.5">
-                            {item.price && (
-                              <PillGenerical
-                                category={`${item.price?.replace(".", ",")}€`}
-                              />
-                            )}
-                            {item.supermarket &&
-                              item.supermarket !== "CUALQUIERA" && (
-                                <PillGenerical
-                                  category={
-                                    SUPERMARKET_LABELS[item.supermarket] ||
-                                    item.supermarket
-                                  }
-                                />
-                              )}
-                            {item.categories?.map((category, index) => {
-                              return (
-                                <PillGenerical key={index} category={category} />
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
                     </div>
-
-                    <div className="flex flex-col gap-2 border-t border-gray-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-center justify-between gap-2 rounded-lg bg-gray-50 p-1.5 sm:w-fit">
-                        <span className="text-xs font-semibold text-gray-700">
-                          Cantidad
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={quantity <= 1 || mutationAddItem.isPending}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 shadow-sm hover:bg-gray-100 disabled:pointer-events-none disabled:opacity-40"
-                            aria-label="Restar unidad"
-                            title="Restar unidad"
-                            onClick={() => {
-                              if (quantity > 1) {
-                                setQuantities((prev) => ({
-                                  ...prev,
-                                  [item.id]: quantity - 1,
-                                }));
-                              }
-                            }}
-                          >
-                            <MdOutlineRemove className="text-lg" />
-                          </button>
-                          <p className="min-w-8 text-center text-base font-bold leading-none text-gray-950">
-                            {quantity}
-                          </p>
-                          <button
-                            type="button"
-                            disabled={mutationAddItem.isPending}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[color:var(--color-primary)] text-white shadow-sm hover:bg-blue-600 disabled:pointer-events-none disabled:opacity-50"
-                            aria-label="Sumar unidad"
-                            title="Sumar unidad"
-                            onClick={() => {
-                              setQuantities((prev) => ({
-                                ...prev,
-                                [item.id]: quantity + 1,
-                              }));
-                            }}
-                          >
-                            <MdAdd className="text-lg" />
-                          </button>
-                        </div>
+                    <div className="notapp-preparation-actions">
+                      <div className="notapp-preparation-quantity" aria-label={`Cantidad de ${item.name}`}>
+                        <button
+                          type="button"
+                          disabled={quantity <= 1 || mutationAddItem.isPending}
+                          aria-label={`Restar una unidad de ${item.name}`}
+                          title="Restar unidad"
+                          onClick={() => setQuantities((prev) => ({ ...prev, [item.id]: Math.max(1, quantity - 1) }))}
+                        >
+                          <MdOutlineRemove />
+                        </button>
+                        <span aria-live="polite">{quantity}</span>
+                        <button
+                          type="button"
+                          disabled={mutationAddItem.isPending}
+                          aria-label={`Sumar una unidad de ${item.name}`}
+                          title="Sumar unidad"
+                          onClick={() => setQuantities((prev) => ({ ...prev, [item.id]: quantity + 1 }))}
+                        >
+                          <MdAdd />
+                        </button>
                       </div>
-
-                      <ButtonGeneral
-                        className="flex w-full items-center justify-center gap-2 px-3 sm:w-auto"
-                        loading={mutationAddItem.isPending}
-                        onClick={() => {
-                          mutationAddItem.mutate({
-                            list_id,
-                            item_id: item.id,
-                            quantity,
-                          });
-                        }}
+                      <button
+                        type="button"
+                        className="ux-add-to-list"
+                        disabled={mutationAddItem.isPending}
+                        onClick={() => mutationAddItem.mutate({ list_id, item_id: item.id, quantity })}
                       >
-                        <MdOutlineAddShoppingCart className="text-lg" />
+                        <MdOutlineAddShoppingCart aria-hidden="true" />
                         <span>Añadir</span>
-                      </ButtonGeneral>
+                      </button>
                     </div>
                   </article>
                 );
