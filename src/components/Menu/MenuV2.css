@@ -110,8 +110,10 @@
 .mn-grid-cell.is-today{background:#fafcff}
 .mn-grid-dish{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:10px;background:#f6f8fb;border:1px solid #e8edf3;text-align:left;color:inherit;width:100%}
 .mn-grid-dish strong{font-size:13px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
-.mn-grid-dish span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:11px;font-weight:700;color:#475569}
-.mn-grid-add{min-height:40px;border-radius:10px;border:1.5px dashed #d7dee8;background:transparent;color:#64748b;font-size:18px}
+.mn-grid-dish>span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:11px;font-weight:700;color:#475569}
+.mn-grid-add{align-self:center;width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border-radius:999px;border:1.5px dashed #c9d3e0;background:transparent;color:#64748b;font-size:16px;line-height:1;opacity:.7}
+.mn-grid-add:hover,.mn-grid-add:focus-visible{opacity:1;border-color:#2563eb;color:#2563eb;background:#eaf1ff}
+.mn-grid-add svg{display:block}
 .mn-layout{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
 .mn-layout>.mn-layout-main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:12px}
 .mn-layout>.mn-layout-side{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:12px}
@@ -194,7 +196,8 @@
 .mn-ing-edit:first-child{border-top:0;padding-top:0}
 .mn-ing-top{display:flex;align-items:center;gap:4px}
 .mn-ing-bottom{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:6px;align-items:center;padding-right:44px}
-.mn-ing-edit input[type=text],.mn-ing-edit select{min-height:42px;padding:0 10px;border-radius:10px;border:1px solid #d7dee8;font:inherit;font-size:15px;width:100%;min-width:0;box-sizing:border-box;background:white;color:#17233c}
+.mn-ing-edit input[type=text],.mn-ing-edit select{height:44px;min-height:44px;padding-top:0;padding-bottom:0;padding-left:10px;border-radius:10px;border:1px solid #d8e1ed;font:inherit;font-size:15px;width:100%;min-width:0;box-sizing:border-box;background-color:white;color:#17233c}
+.mn-ing-edit input[type=text]{padding-right:10px}
 .mn-ing-edit input[type=text]:disabled{background:#f3f6fa}
 .mn-ing-top input[type=text]{flex:1;font-weight:600}
 .mn-ing-edit .mn-icon{width:40px;height:40px;min-width:40px;font-size:18px;color:#64748b}
@@ -246,7 +249,7 @@
 .mn-type-row input[type=time]{width:100px;flex-shrink:0;min-height:40px;padding:0 6px;border-radius:10px;border:1px solid #d7dee8;font:inherit;font-size:14px;background:white;color:#17233c}
 .mn-type-row.is-off input[type=text]{color:#64748b}
 @media(max-width:520px){.mn-type-row{flex-wrap:wrap;gap:4px 6px;padding:8px 0}.mn-type-row input[type=text]{flex:1 1 100%}.mn-type-row .mn-icon{width:40px;min-width:40px}}
-.mn-person-row>span:nth-child(2) select{margin-top:4px;min-height:34px;max-width:160px;padding:0 6px;border-radius:9px;border:1px solid #d7dee8;font:inherit;font-size:13px;background:white;color:#17233c}
+.mn-person-row>span:nth-child(2) select{margin-top:4px;height:36px;min-height:36px;max-width:180px;padding-left:8px;border-radius:10px;border:1px solid #d8e1ed;font:inherit;font-size:13px;background-color:white;color:#17233c}
 .mn-switch{width:52px;height:44px;flex-shrink:0;display:grid;place-items:center;border:0;background:transparent}
 .mn-switch span{width:44px;height:26px;border-radius:999px;display:flex;align-items:center;padding:3px;box-sizing:border-box;background:#cbd5e1;justify-content:flex-start;transition:background .15s}
 .mn-switch span i{width:20px;height:20px;border-radius:999px;background:white;box-shadow:0 1px 2px rgba(15,23,42,.25)}
@@ -333,3 +336,105 @@ button.mn-pill[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff}
 /* Receta abierta desde un plato del menú */
 .mn-dish-context{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:14px;background:#eaf1ff;color:#1e3a8a;font-size:13px}
 .mn-dish-context strong{font-size:14px;color:#1e293b}
+
+/* --- Ajustes de tamaño: controles a 44 px como el resto de la app --- */
+.mn-field input:not([type=checkbox]):not([type=radio]),.mn-field select,.mn-input{height:44px;min-height:44px;border-radius:10px;border-color:#d8e1ed}
+.mn-field textarea{border-radius:10px;border-color:#d8e1ed}
+.mn-row{align-items:flex-end}
+.mn-stepper button{width:44px;height:44px;border-radius:10px;border-color:#d8e1ed}
+.mn-stepper.is-small button{width:36px;height:36px}
+.mn-shop-bottom select{height:36px;min-height:36px;padding-left:10px;max-width:200px;border-color:#d8e1ed}
+.mn-pantry{min-height:44px;border-color:#d8e1ed}
+.mn-ing-edit .mn-icon{width:44px;height:44px;min-width:44px}
+.mn-ing-bottom{padding-right:48px}
+.mn-type-row input[type=text],.mn-type-row input[type=time]{height:44px;min-height:44px;border-radius:10px}
+.mn-type-row input[type=time]{border-color:#d8e1ed}
+
+/* Más aire al final del menú (por encima de la barra del móvil). */
+.mn-embedded{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+
+/* Dos botones del mismo tamaño (receta abierta desde un plato). */
+.mn-actions-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+.mn-actions-split>button{width:100%;min-height:48px;font-size:14px}
+
+/* Pasos: arrastrar (ordenador) o elegir la posición tocando el número. */
+.mn-step-list{gap:8px}
+.mn-step-edit{grid-template-columns:auto minmax(0,1fr);padding:6px;margin:-6px;border-radius:12px;border:1.5px solid transparent}
+.mn-step-edit.is-dragging{opacity:.45}
+.mn-step-edit.is-over{border-color:#2563eb;background:#f3f7ff}
+.mn-step-side{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px}
+.mn-step-edit .mn-step-side select.mn-step-number{width:44px;height:36px;min-height:36px;margin:0;padding:0 16px 0 8px;border:1px solid #c9d7f2;border-radius:999px;background-color:#eaf1ff;background-position:right 5px center;background-size:12px 12px;color:#1d4ed8;font-family:Poppins,sans-serif;font-weight:700;font-size:14px;text-align:center}
+.mn-step-handle{width:36px;height:30px;display:grid;place-items:center;border:0;background:transparent;color:#94a3b8;font-size:20px;cursor:grab;touch-action:none}
+.mn-step-handle:active{cursor:grabbing}
+@media(hover:none){.mn-step-handle{display:none}}
+.mn-step-tools{gap:4px}
+.mn-step-tools .mn-icon{width:40px;height:40px;min-width:40px}
+.mn-source-link{color:#1d4ed8;font-weight:600;overflow-wrap:anywhere}
+
+/* Botones con explicación debajo (receta abierta desde un plato) */
+.mn-actions-split>button{flex-direction:column;gap:2px;padding:8px 12px;line-height:1.25;text-align:center}
+.mn-actions-split>button>span{font-size:14px;font-weight:700}
+.mn-actions-split>button>small{font-family:'Open Sans',sans-serif;font-size:11px;font-weight:500;opacity:.85}
+.mn-recipe-scope{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:#fff8e8;border:1px solid #f1d9a6;color:#5c4206;font-size:13px;line-height:1.5}
+
+/* Exportar recetas */
+.mn-export-row{display:flex;gap:8px;flex-wrap:wrap}
+.mn-export-row>button{flex:1 1 180px;min-height:44px;font-size:13px;border-radius:10px}
+.mn-export-row svg{font-size:18px;flex-shrink:0}
+.mn-whatsapp svg{color:#16a34a}
+.mn-export-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #dce5f1;border-radius:12px;background:white}
+.mn-export-card h3{margin:0;font-family:Poppins,sans-serif;font-size:15px;font-weight:600;color:#17233c}
+.mn-export-actions{display:flex;gap:8px;flex-wrap:wrap}
+.mn-export-actions>button{flex:1 1 180px;min-height:44px;font-size:13px;border-radius:10px}
+.mn-export-actions svg{font-size:18px;flex-shrink:0}
+
+/* --- Variantes, historial y reemplazar con texto --- */
+.mn-recipe-card.is-group{padding:0;gap:0;overflow:hidden}
+.mn-recipe-main{display:flex;flex-direction:column;gap:6px;width:100%;padding:14px;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.mn-recipe-main:hover{background:#f8fafc}
+.mn-recipe-main strong{font-family:Poppins,sans-serif;font-size:15px;font-weight:600}
+.mn-recipe-main>span{font-size:13px;color:#475569}
+.mn-recipe-variants{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 14px 12px;border-top:1px solid #eef2f7}
+.mn-recipe-variants>span{font-size:12px;font-weight:700;color:#52637e;margin-right:2px}
+.mn-recipe-variants .mn-chip{min-height:32px;font-size:12px}
+.mn-variant-switch{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:#f5f0ff;border:1px solid #e4d8ff}
+.mn-variant-switch .mn-chip[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff;color:#5b21b6}
+.mn-tools{display:flex;flex-direction:column;border:1px solid #dce5f1;border-radius:12px;overflow:hidden;background:white}
+.mn-tool{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 12px;border:0;border-top:1px solid #eef2f7;background:white;color:#17233c;text-align:left;cursor:pointer}
+.mn-tool:first-child{border-top:0}
+.mn-tool:hover{background:#f8fafc}
+.mn-tool>svg:first-child{flex-shrink:0;font-size:22px;color:#2563eb}
+.mn-tool>svg:last-child{flex-shrink:0;font-size:20px;color:#94a3b8}
+.mn-tool>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mn-tool b{font-size:14px;font-weight:700}
+.mn-tool small{font-size:12px;color:#52637e;line-height:1.4}
+.mn-tool:disabled{opacity:.5;cursor:not-allowed}
+.mn-change-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.mn-change-list li{font-size:13px;padding:6px 10px;border-radius:8px;background:#f6f8fb;color:#17233c;overflow-wrap:anywhere}
+.mn-change-list li.is-added{background:#ecfdf3;color:#166534}
+.mn-change-list li.is-removed{background:#fdf0f0;color:#9f1239}
+.mn-how{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:#334155;line-height:1.5}
+.mn-how li{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.mn-how .mn-secondary{min-height:40px;font-size:13px;border-radius:10px}
+.mn-choice-group{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:#fff8e8;border:1px solid #f1d9a6}
+.mn-choice-group label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;color:#17233c;cursor:pointer}
+.mn-choice-group input{width:20px;height:20px;accent-color:#2563eb;margin:0}
+.mn-version-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid #dce5f1;border-radius:12px;overflow:hidden}
+.mn-version-list li+li{border-top:1px solid #eef2f7}
+.mn-version-list button{display:flex;flex-direction:column;gap:4px;width:100%;padding:12px 14px;border:0;background:white;text-align:left;color:inherit;cursor:pointer}
+.mn-version-list button:hover{background:#f8fafc}
+.mn-version-row-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mn-version-row-head strong{font-size:14px}
+.mn-version-row-head small{margin-left:auto;font-size:12px;color:#52637e}
+.mn-version-summary{font-size:13px;color:#334155;line-height:1.4}
+.mn-version-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.mn-version-head strong{font-size:14px}
+.mn-version-head span{font-size:12px;color:#52637e}
+.mn-version-title{margin:0;font-family:Poppins,sans-serif;font-size:16px;font-weight:600}
+.mn-exists{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e5eaf2}
+.mn-segment.is-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mn-segment.is-two button{min-height:40px;font-size:12px;line-height:1.2;padding:4px 6px}
+.mn-recipe-scope.is-new-variant{background:#f5f0ff;border-color:#e4d8ff;color:#3b2a6b}
+.mn-share-panel{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e5eaf2}
+.mn-tip{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#eaf1ff;border:1px solid #c9d7f2;color:#1e3a8a;font-size:13px;line-height:1.5}
+.mn-tip .mn-export-actions>button{flex:0 1 auto}

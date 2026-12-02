@@ -208,3 +208,16 @@ export const slotsForDay = (mealTypes, hiddenTypes, dishes, date) => {
     }))
     .filter(({ type, dishes: list }) => (type.active && !type.deleted_at) || list.length > 0);
 };
+
+// Solo se guarda la procedencia si es una web (enlace a la receta original).
+export const sourceUrl = (value = "") => {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const withProtocol = /^www\./i.test(text) ? `https://${text}` : text;
+  try {
+    const url = new URL(withProtocol);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};

@@ -2,11 +2,15 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { MdAdd, MdArrowDownward, MdArrowUpward, MdClose, MdStar, MdStarBorder } from "react-icons/md";
+import { MdAdd, MdCallSplit, MdChevronRight, MdClose, MdContentCopy, MdDragIndicator, MdHistory, MdPlaylistAdd, MdShare, MdStar, MdStarBorder, MdSwapHoriz } from "react-icons/md";
+import { FaWhatsapp } from "react-icons/fa";
 import ModalFrame from "../../Modal/ModalFrame";
 import { createRecipe, deleteRecipe, getRecipe, setRecipeFavorite, updateRecipe } from "../../../api/menuV2";
-import { UNIT_OPTIONS, describeAmount, formatDay, isLikelyPantry, parseQuantityInput } from "../menuUtils";
+import { UNIT_OPTIONS, describeAmount, formatDay, isLikelyPantry, parseQuantityInput, sourceUrl } from "../menuUtils";
 import { Stepper } from "./shared";
+import { recipeToImportText, recipeToWhatsApp, whatsAppUrl } from "./recipeText";
+import { CreateVariantSheet, RecipeHistorySheet, ReplaceRecipeSheet } from "./RecipeTools";
+import { copyTextToClipboard } from "../../../utils/clipboard";
 import { errorMessage, menuKeys } from "./keys";
 
 const DIFFICULTIES = ["Fácil", "Media", "Difícil"];
@@ -15,15 +19,19 @@ const newKey = () => crypto.randomUUID?.() || String(Math.random());
 const emptyIngredient = () => ({ key: newKey(), name: "", quantity: "", unit: "G", pantry: false, item_id: null, pantryTouched: false });
 const emptyStep = (text = "") => ({ key: newKey(), text });
 
+
 const toForm = (recipe) => ({
   name: recipe?.name || "",
+  isVariant: Boolean(recipe?.variant_of_id),
+  variant_label: recipe?.variant_label || "",
   servings: recipe?.servings || 4,
   prep_minutes: recipe?.prep_minutes ?? "",
   difficulty: recipe?.difficulty || "",
   tags: (recipe?.tags || []).join(", "),
+  utensils: (recipe?.utensils || []).join(", "),
   steps: recipe?.steps?.length ? recipe.steps.map((text) => emptyStep(text)) : [emptyStep()],
   notes: recipe?.notes || "",
-  source: recipe?.source || "",
+  source: sourceUrl(recipe?.source) || "",
   favorite: Boolean(recipe?.favorite),
   ingredients: recipe?.ingredients?.length
     ? recipe.ingredients.map((ingredient) => ({
@@ -65,18 +73,44 @@ function RecipeForm({ form, setForm, disabled }) {
     setForm((current) => ({ ...current, steps: [...current.steps, step] }));
   };
   const removeStep = (key) => setForm((current) => ({ ...current, steps: current.steps.filter((step) => step.key !== key) }));
-  const moveStep = (index, delta) => setForm((current) => {
+  const moveStepTo = (from, to) => setForm((current) => {
+    if (from === to || from < 0 || to < 0) return current;
     const steps = [...current.steps];
-    const [step] = steps.splice(index, 1);
-    steps.splice(index + delta, 0, step);
+    const [step] = steps.splice(from, 1);
+    steps.splice(to, 0, step);
     return { ...current, steps };
   });
+  const insertStepAfter = (index) => {
+    const step = emptyStep();
+    focusStep.current = step.key;
+    setForm((current) => {
+      const steps = [...current.steps];
+      steps.splice(index + 1, 0, step);
+      return { ...current, steps };
+    });
+  };
+  // Arrastrar con el ratón desde el asa; en el móvil se usa el número.
+  const [dragKey, setDragKey] = useState(null);
+  const [overKey, setOverKey] = useState(null);
+  const endDrag = () => { setDragKey(null); setOverKey(null); };
+  const dropOn = (targetKey) => {
+    const from = form.steps.findIndex((step) => step.key === dragKey);
+    const to = form.steps.findIndex((step) => step.key === targetKey);
+    moveStepTo(from, to);
+    endDrag();
+  };
 
   return (
     <fieldset disabled={disabled} className="mn-sheet" style={{ border: 0, padding: 0, margin: 0 }}>
       <label className="mn-field">Nombre
         <input value={form.name} onChange={set("name")} maxLength={120} placeholder="Ej.: Lentejas con verduras" required />
       </label>
+      {form.isVariant && (
+        <label className="mn-field">Nombre corto de la variante
+          <input value={form.variant_label} onChange={set("variant_label")} maxLength={40} placeholder="Con ñoquis" />
+          <span className="mn-help" style={{ fontWeight: 400 }}>Es el que sale en los botones para cambiar de variante.</span>
+        </label>
+      )}
       <div className="mn-row">
         <div className="mn-field">Raciones
           <Stepper value={Number(form.servings) || 1} min={1} max={100} label="Raciones de la receta" onChange={(value) => setForm((current) => ({ ...current, servings: value }))} />
@@ -124,10 +158,34 @@ function RecipeForm({ form, setForm, disabled }) {
 
       <div className="mn-section">
         <span className="mn-label">Pasos</span>
+        {form.steps.length > 1 && <p className="mn-help">Para cambiar un paso de sitio, toca su número y elige la posición{" "}o arrástralo desde <MdDragIndicator aria-hidden="true" style={{ verticalAlign: "-3px" }} />.</p>}
         <ol className="mn-step-list">
           {form.steps.map((step, index) => (
-            <li className="mn-step-edit" key={step.key}>
-              <span className="mn-step-number" aria-hidden="true">{index + 1}</span>
+            <li
+              className={`mn-step-edit${dragKey === step.key ? " is-dragging" : ""}${overKey === step.key && dragKey !== step.key ? " is-over" : ""}`}
+              key={step.key}
+              draggable={dragKey === step.key}
+              onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", step.key); }}
+              onDragOver={(event) => { if (!dragKey) return; event.preventDefault(); if (overKey !== step.key) setOverKey(step.key); }}
+              onDrop={(event) => { event.preventDefault(); if (dragKey) dropOn(step.key); }}
+              onDragEnd={endDrag}
+            >
+              <div className="mn-step-side">
+                <select
+                  className="mn-step-number"
+                  aria-label={`Posición del paso ${index + 1}`}
+                  value={index}
+                  disabled={form.steps.length < 2}
+                  onChange={(event) => moveStepTo(index, Number(event.target.value))}
+                >
+                  {form.steps.map((_, position) => <option key={position} value={position}>{position + 1}</option>)}
+                </select>
+                {form.steps.length > 1 && (
+                  <button type="button" className="mn-step-handle" tabIndex={-1} aria-hidden="true" title="Arrastra para mover" onPointerDown={() => setDragKey(step.key)} onPointerUp={() => { if (!overKey) setDragKey(null); }}>
+                    <MdDragIndicator />
+                  </button>
+                )}
+              </div>
               <textarea
                 ref={(element) => { if (element && step.key === focusStep.current) { element.focus(); focusStep.current = null; } }}
                 aria-label={`Paso ${index + 1}`}
@@ -138,8 +196,7 @@ function RecipeForm({ form, setForm, disabled }) {
                 onChange={(event) => setStep(step.key, event.target.value)}
               />
               <div className="mn-step-tools">
-                <button type="button" className="mn-icon" aria-label={`Subir el paso ${index + 1}`} disabled={index === 0} onClick={() => moveStep(index, -1)}><MdArrowUpward /></button>
-                <button type="button" className="mn-icon" aria-label={`Bajar el paso ${index + 1}`} disabled={index === form.steps.length - 1} onClick={() => moveStep(index, 1)}><MdArrowDownward /></button>
+                <button type="button" className="mn-icon" aria-label={`Añadir un paso debajo del ${index + 1}`} title="Añadir paso debajo" onClick={() => insertStepAfter(index)}><MdPlaylistAdd /></button>
                 <button type="button" className="mn-icon" aria-label={`Quitar el paso ${index + 1}`} onClick={() => removeStep(step.key)}><MdClose /></button>
               </div>
             </li>
@@ -148,14 +205,17 @@ function RecipeForm({ form, setForm, disabled }) {
         <button type="button" className="mn-dashed" onClick={addStep}><MdAdd aria-hidden="true" /> {form.steps.length ? `Añadir paso ${form.steps.length + 1}` : "Añadir el primer paso"}</button>
       </div>
 
+      <label className="mn-field">Utensilios recomendados (separados por comas)
+        <input value={form.utensils} onChange={set("utensils")} placeholder="Olla, sartén, batidora" />
+      </label>
       <label className="mn-field">Etiquetas (separadas por comas)
         <input value={form.tags} onChange={set("tags")} placeholder="Táper, Congelable, Rápida" />
       </label>
       <label className="mn-field">Notas
         <textarea value={form.notes} onChange={set("notes")} rows={3} maxLength={2000} />
       </label>
-      <label className="mn-field">De dónde sale (opcional)
-        <input value={form.source} onChange={set("source")} maxLength={300} placeholder="Libro, web, la abuela…" />
+      <label className="mn-field">Web de la receta (opcional)
+        <input type="url" inputMode="url" value={form.source} onChange={set("source")} maxLength={300} placeholder="https://…" />
       </label>
     </fieldset>
   );
@@ -164,6 +224,8 @@ function RecipeForm({ form, setForm, disabled }) {
 // Convierte el formulario al cuerpo que espera el servidor. Devuelve { error } si algo no es válido.
 const formToPayload = (form) => {
   if (!form.name.trim()) return { error: "La receta necesita un nombre" };
+  if (form.isVariant && !form.variant_label.trim()) return { error: "La variante necesita un nombre corto (por ejemplo, «Con ñoquis»)" };
+  if (form.source.trim() && !sourceUrl(form.source)) return { error: "La web de la receta debe ser un enlace (https://…)" };
   const ingredients = [];
   for (const ingredient of form.ingredients) {
     if (!ingredient.name.trim()) continue;
@@ -185,29 +247,45 @@ const formToPayload = (form) => {
       prep_minutes: form.prep_minutes === "" ? null : Number(form.prep_minutes),
       difficulty: form.difficulty || null,
       tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+      utensils: form.utensils.split(",").map((item) => item.trim()).filter(Boolean),
       steps: form.steps.map((step) => step.text.trim()).filter(Boolean),
       notes: form.notes.trim() || null,
-      source: form.source.trim() || null,
+      source: sourceUrl(form.source),
       favorite: form.favorite,
       ingredients,
+      ...(form.isVariant ? { variant_label: form.variant_label.trim() } : {}),
     },
   };
 };
 
 // dishContext (opcional): la receta se abre desde un plato del menú y se
 // muestra con las raciones de ese día ({ servings, label, detail, onEditDish }).
-export default function RecipeSheet({ homeId, recipeId, startEditing = false, dishContext = null, isOnline, onClose, onCreated, onPlan, onShop }) {
+export default function RecipeSheet({ homeId, recipeId, startEditing = false, dishContext = null, isOnline, onClose, onCreated, onPlan, onShop, onUseVariantInDish }) {
   const queryClient = useQueryClient();
   const isNew = !recipeId;
+  // Receta que se está viendo: empieza en la pedida y cambia al tocar otra variante.
+  const [activeId, setActiveId] = useState(recipeId);
+  const [panel, setPanel] = useState(null);
+  const [newVariant, setNewVariant] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  // Aviso de novedad (una sola vez por dispositivo).
+  const [showTip, setShowTip] = useState(() => {
+    try { return localStorage.getItem("notapp.recipeToolsTip") !== "seen"; } catch { return false; }
+  });
+  const toolsRef = useRef(null);
+  const dismissTip = () => {
+    setShowTip(false);
+    try { localStorage.setItem("notapp.recipeToolsTip", "seen"); } catch { /* sin almacenamiento: se volverá a mostrar */ }
+  };
   const [editing, setEditing] = useState(isNew || startEditing);
   const [form, setForm] = useState(() => (isNew ? toForm(null) : null));
   const [servings, setServings] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const recipeQuery = useQuery({
-    queryKey: menuKeys.recipe(recipeId),
-    queryFn: () => getRecipe(recipeId),
-    enabled: Boolean(recipeId),
+    queryKey: menuKeys.recipe(activeId),
+    queryFn: () => getRecipe(activeId),
+    enabled: Boolean(activeId),
   });
   const recipe = recipeQuery.data?.recipe;
   const history = recipeQuery.data?.history;
@@ -216,28 +294,32 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["menuV2", homeId] });
-    if (recipeId) queryClient.invalidateQueries({ queryKey: menuKeys.recipe(recipeId) });
+    if (activeId) queryClient.invalidateQueries({ queryKey: menuKeys.recipe(activeId) });
+    queryClient.invalidateQueries({ queryKey: ["menuV2Recipe"] });
   };
   const saveMutation = useMutation({
-    mutationFn: (payload) => (isNew ? createRecipe(homeId, payload) : updateRecipe(recipeId, payload)),
+    mutationFn: (payload) => (isNew ? createRecipe(homeId, payload) : updateRecipe(activeId, payload)),
     onSuccess: (response) => {
-      toast.success(isNew ? "Receta guardada en el recetario" : "Receta actualizada");
+      toast.success(isNew
+        ? "Receta guardada en el recetario"
+        : response.version ? `Receta actualizada. La versión anterior queda en el historial.` : "Receta guardada");
       invalidate();
       if (isNew) { onCreated?.(response.recipe); return; }
-      queryClient.setQueryData(menuKeys.recipe(recipeId), (current) => (current ? { ...current, recipe: response.recipe } : current));
+      queryClient.setQueryData(menuKeys.recipe(activeId), (current) => (current ? { ...current, recipe: response.recipe } : current));
       setEditing(false);
       setForm(null);
       setServings(null);
+      setNewVariant(false);
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
   const favoriteMutation = useMutation({
-    mutationFn: (favorite) => setRecipeFavorite(recipeId, favorite),
+    mutationFn: (favorite) => setRecipeFavorite(activeId, favorite),
     onSuccess: invalidate,
     onError: (error) => toast.error(errorMessage(error)),
   });
   const deleteMutation = useMutation({
-    mutationFn: () => deleteRecipe(recipeId),
+    mutationFn: () => deleteRecipe(activeId),
     onSuccess: () => { toast.success("Receta borrada"); invalidate(); onClose(); },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -251,17 +333,40 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   };
 
   if (editing && form) {
-    const footer = (
+    const footer = !isNew && confirmDelete ? (
       <div className="mn-sheet-actions">
+        <span className="mn-actions-note">
+          ¿Borrar la receta? Los platos que la usaban conservan una copia.
+          {!recipe?.variant_of_id && recipeQuery.data?.variants?.length > 1 && " Sus variantes se conservan."}
+        </span>
         <div className="mn-actions-main">
-          <button type="button" className="mn-secondary" onClick={() => (isNew ? onClose() : (setEditing(false), setForm(null)))} disabled={busy}>Cancelar</button>
+          <button type="button" className="mn-secondary" onClick={() => setConfirmDelete(false)} disabled={busy}>No</button>
+          <button type="button" className="mn-primary notapp-modal-danger-button" onClick={() => deleteMutation.mutate()} disabled={busy || !isOnline}>{deleteMutation.isPending ? "Borrando…" : "Borrar"}</button>
+        </div>
+      </div>
+    ) : (
+      <div className="mn-sheet-actions">
+        {!isNew && <button type="button" className="mn-danger" onClick={() => setConfirmDelete(true)} disabled={busy || !isOnline}>Borrar receta</button>}
+        <div className="mn-actions-main">
+          <button type="button" className="mn-secondary" onClick={() => (isNew ? onClose() : (setEditing(false), setForm(null), setNewVariant(false)))} disabled={busy}>{newVariant ? "Ahora no" : "Cancelar"}</button>
           <button type="button" className="mn-primary" onClick={save} disabled={busy || !isOnline}>{saveMutation.isPending ? "Guardando…" : "Guardar"}</button>
         </div>
       </div>
     );
     return (
-      <ModalFrame title={isNew ? "Nueva receta" : "Editar receta"} onClose={onClose} busy={busy} width="640px" footer={footer}>
-        {!isNew && <p className="mn-help" style={{ marginBottom: 14 }}>Los platos de días pasados conservan la versión anterior. Los de hoy en adelante usarán la nueva.</p>}
+      <ModalFrame title={isNew ? "Nueva receta" : `Cambiar la receta: ${recipe?.name || form.name}`} onClose={onClose} busy={busy} width="640px" footer={footer}>
+        {newVariant && (
+          <p className="mn-recipe-scope is-new-variant">
+            <strong>Variante creada.</strong> Es una copia: cambia ahora lo que sea distinto (por ejemplo, quita las patatas y añade ñoquis) y guarda.
+          </p>
+        )}
+        {!isNew && !newVariant && (
+          <p className="mn-recipe-scope">
+            <strong>Estás cambiando la receta del recetario.</strong>{" "}
+            Se aplica a todos los días que la usen de hoy en adelante; los días pasados conservan la versión anterior.
+            {dishContext && " Para cambiar solo este día (quién come, raciones o táperes), cancela y usa «Cambiar este plato»."}
+          </p>
+        )}
         <RecipeForm form={form} setForm={setForm} disabled={busy} />
       </ModalFrame>
     );
@@ -281,27 +386,39 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   }
 
   const factor = shownServings / recipe.servings;
+  const variants = recipeQuery.data?.variants || [];
+  const versionsInfo = recipeQuery.data?.versions;
+  const rootName = variants.find((variant) => variant.is_original)?.name || recipe.name;
+  const activeLabel = variants.find((variant) => variant.id === activeId)?.label || recipe.name;
+  const viewingOtherVariant = Boolean(dishContext) && activeId !== recipeId;
+  const switchVariant = (id) => { setActiveId(id); setServings(null); setConfirmDelete(false); };
+  const copyForChatGpt = async () => {
+    try {
+      await copyTextToClipboard(recipeToImportText(recipe, shownServings));
+      toast.success("Receta copiada. Pégala en ChatGPT; si la cambia, puedes volver a importarla.");
+    } catch {
+      toast.error("No se ha podido copiar la receta");
+    }
+  };
+  const sendWhatsApp = () => {
+    window.open(whatsAppUrl(recipeToWhatsApp(recipe, shownServings)), "_blank", "noopener,noreferrer");
+  };
   const toBuy = recipe.ingredients.filter((ingredient) => !ingredient.pantry);
   const pantry = recipe.ingredients.filter((ingredient) => ingredient.pantry);
   const editRecipe = () => { setForm(toForm(recipe)); setEditing(true); };
   const footer = dishContext ? (
-    <div className="mn-sheet-actions">
-      <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>Editar receta</button>
-      <div className="mn-actions-main">
-        <button type="button" className="mn-primary" onClick={dishContext.onEditDish}>Editar plato</button>
-      </div>
-    </div>
-  ) : confirmDelete ? (
-    <div className="mn-sheet-actions">
-      <span className="mn-actions-note">Se borra del recetario. Los platos que la usaban conservan una copia.</span>
-      <div className="mn-actions-main">
-        <button type="button" className="mn-secondary" onClick={() => setConfirmDelete(false)} disabled={busy}>No</button>
-        <button type="button" className="mn-primary notapp-modal-danger-button" onClick={() => deleteMutation.mutate()} disabled={busy || !isOnline}>Borrar</button>
-      </div>
+    <div className="mn-actions-split">
+      <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>
+        <span>Cambiar la receta</span>
+        <small>Ingredientes y pasos · todos los días</small>
+      </button>
+      <button type="button" className="mn-primary" onClick={dishContext.onEditDish}>
+        <span>Cambiar este plato</span>
+        <small>Quién come, día y táperes · solo este día</small>
+      </button>
     </div>
   ) : (
     <div className="mn-sheet-actions">
-      <button type="button" className="mn-danger" onClick={() => setConfirmDelete(true)} disabled={busy}>Borrar</button>
       <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>Editar</button>
       <div className="mn-actions-main">
         {onShop && <button type="button" className="mn-secondary" onClick={() => onShop(recipe, shownServings)} disabled={!isOnline}>A la compra</button>}
@@ -323,17 +440,61 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   );
 
   return (
+    <>
     <ModalFrame title={recipe.name} onClose={onClose} busy={busy} width="640px" footer={footer}>
       <div className="mn-sheet">
+        {variants.length > 1 && (
+          <div className="mn-variant-switch">
+            <span className="mn-label">Variantes</span>
+            <div className="mn-chips" role="group" aria-label="Variantes de la receta">
+              {variants.map((variant) => (
+                <button type="button" key={variant.id} className="mn-chip" aria-pressed={variant.id === activeId} onClick={() => switchVariant(variant.id)}>
+                  {variant.label}{dishContext && variant.id === recipeId ? " · en el plato" : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {viewingOtherVariant && (
+          <div className="mn-banner">
+            <span>Estás viendo «{activeLabel}». Este plato usa otra variante.</span>
+            <div className="mn-export-actions">
+              <button type="button" className="mn-secondary" onClick={() => switchVariant(recipeId)}>Ver la del plato</button>
+              {onUseVariantInDish && <button type="button" className="mn-primary" onClick={() => onUseVariantInDish(activeId)} disabled={!isOnline}>Usar esta en el plato</button>}
+            </div>
+          </div>
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="mn-secondary" aria-pressed={recipe.favorite} onClick={() => favoriteMutation.mutate(!recipe.favorite)} disabled={!isOnline || favoriteMutation.isPending} style={{ minHeight: 40 }}>
             {recipe.favorite ? <MdStar style={{ color: "#d97706" }} aria-hidden="true" /> : <MdStarBorder aria-hidden="true" />}
             {recipe.favorite ? "Favorita" : "Marcar favorita"}
           </button>
+          <button type="button" className="mn-secondary" aria-expanded={shareOpen} onClick={() => setShareOpen((open) => !open)} style={{ minHeight: 40 }}>
+            <MdShare aria-hidden="true" /> Compartir
+          </button>
           {recipe.prep_minutes ? <span className="mn-tag">{recipe.prep_minutes} min</span> : null}
           {recipe.difficulty && <span className="mn-tag">{recipe.difficulty}</span>}
           {recipe.tags?.map((tag) => <span className="mn-tag" key={tag}>{tag}</span>)}
         </div>
+
+        {shareOpen && (
+          <div className="mn-share-panel">
+            <div className="mn-export-row" role="group" aria-label="Compartir la receta">
+              <button type="button" className="mn-secondary" onClick={copyForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para ChatGPT</button>
+              <button type="button" className="mn-secondary mn-whatsapp" onClick={sendWhatsApp}><FaWhatsapp aria-hidden="true" /> Enviar por WhatsApp</button>
+            </div>
+            <p className="mn-help">Con las cantidades para {shownServings} {shownServings === 1 ? "ración" : "raciones"}.</p>
+          </div>
+        )}
+        {showTip && (
+          <div className="mn-tip" role="note">
+            <span><strong>Novedad:</strong> en «Más opciones», al final, puedes reemplazar la receta con lo que te dé ChatGPT, ver su historial de cambios y crear variantes.</span>
+            <div className="mn-export-actions">
+              <button type="button" className="mn-secondary" onClick={() => { toolsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); dismissTip(); }}>Ver opciones</button>
+              <button type="button" className="mn-link" onClick={dismissTip}>Entendido</button>
+            </div>
+          </div>
+        )}
 
         {dishContext && (
           <div className="mn-dish-context">
@@ -353,6 +514,13 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
           {pantry.length > 0 && <div className="mn-ingredients" aria-label="De despensa">{pantry.map(ingredientRow)}</div>}
         </section>
 
+        {recipe.utensils?.length > 0 && (
+          <section className="mn-section">
+            <h3>Utensilios</h3>
+            <div className="mn-tags">{recipe.utensils.map((item) => <span className="mn-tag" key={item}>{item}</span>)}</div>
+          </section>
+        )}
+
         {recipe.steps?.length > 0 && (
           <section className="mn-section">
             <h3>Preparación</h3>
@@ -360,13 +528,67 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
           </section>
         )}
         {recipe.notes && <section className="mn-section"><h3>Notas</h3><p className="mn-help" style={{ whiteSpace: "pre-line", fontSize: 14 }}>{recipe.notes}</p></section>}
+        <section className="mn-section" ref={toolsRef}>
+          <h3>Más opciones</h3>
+          <div className="mn-tools">
+            <button type="button" className="mn-tool" onClick={() => setPanel("replace")} disabled={!isOnline}>
+              <MdSwapHoriz aria-hidden="true" />
+              <span><b>Reemplazar con texto</b><small>Pega la receta cambiada por ChatGPT y se actualiza esta misma, sin duplicarla.</small></span>
+              <MdChevronRight aria-hidden="true" />
+            </button>
+            <button type="button" className="mn-tool" onClick={() => setPanel("history")}>
+              <MdHistory aria-hidden="true" />
+              <span>
+                <b>Historial de cambios</b>
+                <small>{versionsInfo?.current
+                  ? `Versión ${versionsInfo.current} · último cambio el ${formatDay(String(versionsInfo.changed_at).slice(0, 10), { day: "numeric", month: "long" })}. Puedes volver a cualquiera.`
+                  : "Cada cambio se guarda aquí y puedes volver atrás."}</small>
+              </span>
+              <MdChevronRight aria-hidden="true" />
+            </button>
+            <button type="button" className="mn-tool" onClick={() => setPanel("variant")} disabled={!isOnline}>
+              <MdCallSplit aria-hidden="true" />
+              <span><b>Crear una variante</b><small>La misma receta con algún cambio, por ejemplo con ñoquis en lugar de patatas.</small></span>
+              <MdChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
         <p className="mn-help">
           {history?.times_planned
             ? `Planificada ${history.times_planned} ${history.times_planned === 1 ? "vez" : "veces"}${history.last_dates?.[0] ? ` · la última, el ${formatDay(history.last_dates[0], { day: "numeric", month: "long", year: "numeric" })}` : ""}.`
             : "Todavía no se ha planificado."}
-          {recipe.source ? ` Fuente: ${recipe.source}.` : ""}
         </p>
+        {sourceUrl(recipe.source) && (
+          <p className="mn-help">
+            <a className="mn-source-link" href={sourceUrl(recipe.source)} target="_blank" rel="noopener noreferrer">Ver la receta original</a>
+          </p>
+        )}
       </div>
     </ModalFrame>
+    {panel === "replace" && (
+      <ReplaceRecipeSheet homeId={homeId} recipe={recipe} isOnline={isOnline} onClose={() => setPanel(null)} onDone={() => setPanel(null)} />
+    )}
+    {panel === "history" && <RecipeHistorySheet recipe={recipe} isOnline={isOnline} onClose={() => setPanel(null)} />}
+    {panel === "variant" && (
+      <CreateVariantSheet
+        homeId={homeId}
+        recipe={recipe}
+        rootName={rootName}
+        isOnline={isOnline}
+        onClose={() => setPanel(null)}
+        onCreated={(created) => {
+          setPanel(null);
+          queryClient.setQueryData(menuKeys.recipe(created.id), { success: true, recipe: created, variants: [], versions: {}, history: { times_planned: 0, last_dates: [] } });
+          queryClient.invalidateQueries({ queryKey: ["menuV2Recipe"] });
+          setActiveId(created.id);
+          setServings(null);
+          setForm(toForm(created));
+          setNewVariant(true);
+          setEditing(true);
+        }}
+      />
+    )}
+    </>
   );
 }

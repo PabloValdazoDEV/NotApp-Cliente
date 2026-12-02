@@ -46,6 +46,13 @@ export const setRecipeFavorite = (recipeId, favorite) => request("patch", `${bas
 export const deleteRecipe = (recipeId) => request("delete", `${base}/recipes/${recipeId}`);
 export const previewRecipeImport = (homeId, text) => request("post", `${base}/home/${homeId}/recipes/import/preview`, { text });
 export const importRecipes = (homeId, recipes) => request("post", `${base}/home/${homeId}/recipes/import`, { recipes });
+export const exportRecipes = (homeId) => request("get", `${base}/home/${homeId}/recipes/export`);
+export const getRecipeVersions = (recipeId) => request("get", `${base}/recipes/${recipeId}/versions`);
+export const getRecipeVersion = (versionId) => request("get", `${base}/recipe-versions/${versionId}`);
+export const restoreRecipeVersion = (versionId) => request("post", `${base}/recipe-versions/${versionId}/restore`);
+export const previewRecipeReplace = (recipeId, text) => request("post", `${base}/recipes/${recipeId}/replace/preview`, { text });
+export const replaceRecipe = (recipeId, data) => request("post", `${base}/recipes/${recipeId}/replace`, data);
+export const createRecipeVariant = (recipeId, label) => request("post", `${base}/recipes/${recipeId}/variants`, { label });
 
 export const previewMenuImportV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import/preview`, data);
 export const importMenuV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import`, data);

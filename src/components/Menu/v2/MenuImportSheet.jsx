@@ -8,69 +8,8 @@ import { importMenuV2, previewMenuImportV2 } from "../../../api/menuV2";
 import { copyTextToClipboard } from "../../../utils/clipboard";
 import { addDaysIso, capitalize, formatDay, longDay, weekRangeLabel } from "../menuUtils";
 import { errorMessage } from "./keys";
-import { RECIPE_FORMAT, RECIPE_UNITS } from "./RecipeImportSheet";
+import { buildMenuPrompt, buildMenuSample } from "./recipeText";
 import { Switch } from "./shared";
-
-const DAY_NAMES = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"];
-const SAMPLE_DISHES = [
-  ["Lentejas con verduras + Ensalada verde", "Tortilla de patatas"],
-  ["Sobras de lentejas con verduras", "Crema de calabacín"],
-  ["Pollo al horno con patatas", "Fuera"],
-];
-
-// Las dos comidas principales del hogar (Comida y Cena si existen).
-const sampleMeals = (mealTypes) => {
-  const active = mealTypes.filter((type) => type.active && !type.deleted_at);
-  const pick = (name) => active.find((type) => type.name.toLowerCase() === name);
-  const main = [pick("comida"), pick("cena")].filter(Boolean);
-  return (main.length ? main : active.slice(0, 2)).map((type) => type.name);
-};
-
-const buildSample = (mealTypes) => {
-  const meals = sampleMeals(mealTypes);
-  return SAMPLE_DISHES.map((dishes, day) => [
-    DAY_NAMES[day],
-    ...meals.map((meal, index) => `${meal}: ${dishes[index] || dishes[0]}`),
-  ].join("\n")).join("\n\n");
-};
-
-const buildPrompt = ({ mealTypes, householdSize, recipes, withRecipes }) => {
-  const names = mealTypes.filter((type) => type.active && !type.deleted_at).map((type) => type.name);
-  const known = recipes.map((recipe) => recipe.name).slice(0, 80);
-  const lines = [
-    `Quiero planificar el menú de una semana en mi app NotApp. En casa somos ${householdSize} ${householdSize === 1 ? "persona" : "personas"}.`,
-    "Escríbemelo EXACTAMENTE con este formato, dentro de un bloque de texto, sin explicaciones:",
-    "",
-    "```text",
-    buildSample(mealTypes),
-    "...",
-    "```",
-    "",
-    "Reglas:",
-    "- Un bloque por día, de LUNES a DOMINGO, con el nombre del día solo en su línea.",
-    `- Comidas que puedes usar: ${names.join(", ")}. Si no quiero planificar una, no la escribas.`,
-    "- Varios platos en la misma comida, separados con « + ».",
-    "- Para aprovechar lo que sobra de otro día, escribe «Sobras de» y el nombre exacto de ese plato.",
-    "- Si ese día comemos fuera, escribe «Fuera».",
-    "- Nombres de plato cortos, sin explicaciones ni cantidades.",
-  ];
-  if (known.length) lines.push(`- Si usas alguna de mis recetas, escribe su nombre exactamente igual: ${known.join(", ")}.`);
-  if (withRecipes) {
-    lines.push(
-      "",
-      `Después del menú, en el mismo bloque, escribe la receta de cada plato nuevo${known.length ? " (no hace falta para mis recetas)" : ""}, para ${householdSize} ${householdSize === 1 ? "persona" : "personas"}, con este formato:`,
-      "",
-      RECIPE_FORMAT,
-      "",
-      "- El nombre de la RECETA debe ser igual que en el menú.",
-      "- Ingredientes con el formato «Nombre | cantidad | unidad».",
-      `- Unidades permitidas: ${RECIPE_UNITS}.`,
-      "- No hace falta receta para «Fuera» ni para las sobras.",
-    );
-  }
-  lines.push("", "Lo que quiero para la semana: ");
-  return lines.join("\n");
-};
 
 const dishBadge = (dish) => {
   if (dish.kind === "RECIPE") {
@@ -96,7 +35,7 @@ export default function MenuImportSheet({ homeId, initialWeek, mealTypes, househ
   const [preview, setPreview] = useState(null);
 
   const prompt = useMemo(
-    () => buildPrompt({ mealTypes, householdSize: Math.max(1, householdSize), recipes, withRecipes }),
+    () => buildMenuPrompt({ mealTypes, householdSize: Math.max(1, householdSize), recipes, withRecipes }),
     [mealTypes, householdSize, recipes, withRecipes],
   );
 
@@ -180,9 +119,9 @@ export default function MenuImportSheet({ homeId, initialWeek, mealTypes, househ
           </label>
         )}
         <label className="mn-field">Menú
-          <textarea value={text} onChange={(event) => setText(event.target.value)} rows={10} placeholder={buildSample(mealTypes)} disabled={busy} />
+          <textarea value={text} onChange={(event) => setText(event.target.value)} rows={10} placeholder={buildMenuSample(mealTypes)} disabled={busy} />
         </label>
-        <button type="button" className="mn-link" onClick={() => setText(buildSample(mealTypes))} disabled={busy}>Usar el ejemplo</button>
+        <button type="button" className="mn-link" onClick={() => setText(buildMenuSample(mealTypes))} disabled={busy}>Usar el ejemplo</button>
 
         {validPreview && (
           <>
