@@ -346,7 +346,7 @@ export default function ModalImportListText({
 
     try {
       await copyTextToClipboard(buildProductsExportPrompt(homeName, homeItems));
-      toast.success("Catálogo copiado para ChatGPT");
+      toast.success("Catálogo copiado para tu IA");
     } catch {
       toast.error("No se ha podido copiar el catálogo");
     }
@@ -372,10 +372,10 @@ export default function ModalImportListText({
           <div className="mb-3 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-bold text-blue-900">
-                ¿Quieres preparar la lista con ChatGPT?
+                ¿Quieres preparar la lista con tu IA?
               </p>
               <p className="mt-1 text-xs leading-snug text-blue-700">
-                Copia tus productos para que ChatGPT te devuelva una lista preparada para pegar.
+                Copia tus productos para que tu IA te devuelva una lista preparada para pegar.
               </p>
             </div>
             <button
@@ -392,7 +392,7 @@ export default function ModalImportListText({
             disabled={isImporting}
             onChange={(event) => setTextValue(event.target.value)}
             className="min-h-40 w-full resize-y rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-sm outline-none transition focus:border-[color:var(--color-primary)] focus:ring-2 focus:ring-[color:var(--color-primary)]/20"
-            placeholder={"Pega aquí la lista de ChatGPT:\nLeche x2\nPan x1\nHuevos x1"}
+            placeholder={"Pega aquí la lista de tu IA:\nLeche x2\nPan x1\nHuevos x1"}
           />
 
           <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs font-bold sm:grid-cols-4">

@@ -11,7 +11,7 @@ import { errorMessage } from "./keys";
 
 const normalize = (text = "") => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function DishSheet({ homeId, setup, people, dish, defaults, recipes = [], isOnline, onClose, onCreateRecipe, onOpenRecipe }) {
+export default function DishSheet({ homeId, setup, people, dish, defaults, recipes = [], isOnline, onClose, onCreateRecipe, onOpenRecipe, onOpenSnapshot }) {
   const queryClient = useQueryClient();
   const isEdit = Boolean(dish?.id);
   const mealTypes = setup.meal_types;
@@ -63,8 +63,26 @@ export default function DishSheet({ homeId, setup, people, dish, defaults, recip
     const list = term
       ? recipes.filter((item) => normalize(item.name).includes(term) || item.tags?.some((tag) => normalize(tag).includes(term)))
       : recipes;
-    return list.slice(0, 30);
+    // Cada variante justo debajo de su receta original.
+    const byId = new Map(recipes.map((item) => [item.id, item]));
+    const rootOf = (item) => (item.variant_of_id && byId.has(item.variant_of_id) ? byId.get(item.variant_of_id) : item);
+    return [...list]
+      .sort((a, b) => {
+        const rootA = rootOf(a);
+        const rootB = rootOf(b);
+        if (rootA.id !== rootB.id) return list.indexOf(rootA) - list.indexOf(rootB) || rootA.name.localeCompare(rootB.name, "es");
+        return Number(Boolean(a.variant_of_id && a.id !== rootA.id)) - Number(Boolean(b.variant_of_id && b.id !== rootB.id));
+      })
+      .slice(0, 30);
   }, [recipes, search]);
+  // Variantes de la receta elegida, para cambiar entre ellas con un toque.
+  const recipeGroup = useMemo(() => {
+    const current = recipes.find((item) => item.id === recipeId);
+    if (!current) return [];
+    const rootId = current.variant_of_id || current.id;
+    const group = recipes.filter((item) => item.id === rootId || item.variant_of_id === rootId);
+    return group.length > 1 ? group.sort((a, b) => Number(Boolean(a.variant_of_id)) - Number(Boolean(b.variant_of_id))) : [];
+  }, [recipes, recipeId]);
 
   const togglePerson = (key) => setSelected((current) => {
     const next = new Set(current);
@@ -150,7 +168,9 @@ export default function DishSheet({ homeId, setup, people, dish, defaults, recip
     </div>
   );
 
-  const titleText = isEdit ? "Plato" : `${mealType?.name || "Plato"} · ${capitalize(formatDay(date, { weekday: "long", day: "numeric" }))}`;
+  const slotText = `${mealType?.name || "Plato"} del ${formatDay(date, { weekday: "long", day: "numeric" })}`;
+  // Al editar queda claro que solo se cambia este día, no la receta.
+  const titleText = isEdit ? `Este plato · ${slotText}` : capitalize(slotText);
 
   return (
     <ModalFrame title={titleText} onClose={onClose} busy={busy} width="560px" footer={footer}>
@@ -169,13 +189,28 @@ export default function DishSheet({ homeId, setup, people, dish, defaults, recip
           <div className="mn-section">
             <span className="mn-label">Receta</span>
             {snapshotOnly && !recipeId && (
-              <p className="mn-help">La receta «{dish.title}» se borró del recetario. Este plato conserva su copia; puedes dejarla o elegir otra.</p>
+              <p className="mn-help">
+                La receta «{dish.title}» se borró del recetario. Este plato conserva su copia; puedes dejarla o elegir otra.{" "}
+                {onOpenSnapshot && <button type="button" className="mn-link" onClick={onOpenSnapshot}>Ver la receta guardada</button>}
+              </p>
             )}
             {recipe ? (
               <button type="button" className="mn-option is-blue" aria-pressed="true" onClick={() => setRecipeId(null)}>
                 <span style={{ flex: 1 }}><strong>{recipe.name}</strong><small>Para {recipe.servings} {recipe.servings === 1 ? "ración" : "raciones"}{recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ""} · toca para cambiarla</small></span>
               </button>
             ) : null}
+            {recipeGroup.length > 0 && (
+              <div className="mn-variant-switch">
+                <span className="mn-label">Variante</span>
+                <div className="mn-chips" role="group" aria-label="Variante de la receta">
+                  {recipeGroup.map((item) => (
+                    <button type="button" key={item.id} className="mn-chip" aria-pressed={item.id === recipeId} onClick={() => setRecipeId(item.id)}>
+                      {item.variant_of_id ? item.variant_label || item.name : "Original"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {recipe && onOpenRecipe && <button type="button" className="mn-link" onClick={() => onOpenRecipe(recipe.id)}>Ver la receta</button>}
             {recipe ? null : recipes.length === 0 ? (
               <div className="mn-banner">
@@ -193,7 +228,7 @@ export default function DishSheet({ homeId, setup, people, dish, defaults, recip
                   {filteredRecipes.map((item) => (
                     <button key={item.id} type="button" className="mn-option is-blue" aria-pressed="false" onClick={() => setRecipeId(item.id)}>
                       {item.favorite && <MdStar aria-label="Favorita" style={{ color: "#d97706" }} />}
-                      <span style={{ flex: 1 }}><strong>{item.name}</strong><small>{item.servings} raciones{item.prep_minutes ? ` · ${item.prep_minutes} min` : ""}{item.tags?.length ? ` · ${item.tags.slice(0, 3).join(", ")}` : ""}</small></span>
+                      <span style={{ flex: 1, paddingLeft: item.variant_of_id && recipes.some((other) => other.id === item.variant_of_id) ? 14 : 0 }}><strong>{item.name}</strong><small>{item.variant_of_id && recipes.some((other) => other.id === item.variant_of_id) ? "Variante · " : ""}{item.servings} raciones{item.prep_minutes ? ` · ${item.prep_minutes} min` : ""}{item.tags?.length ? ` · ${item.tags.slice(0, 3).join(", ")}` : ""}</small></span>
                     </button>
                   ))}
                   {!filteredRecipes.length && <p className="mn-help">No hay recetas con ese nombre.</p>}

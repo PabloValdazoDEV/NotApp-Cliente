@@ -50,3 +50,13 @@ test("resumen de un plato sin receta con táperes", async () => {
   assert.equal(dishSummary({ kind: "FREE", extra_servings: 3 }, 2), "3 táperes");
   assert.equal(dishSummary({ kind: "FREE", extra_servings: 0 }, 2), "");
 });
+
+test("la procedencia de una receta solo se guarda si es una web", async () => {
+  const { sourceUrl } = await import("../src/components/Menu/menuUtils.js");
+  assert.equal(sourceUrl("https://ejemplo.com/receta"), "https://ejemplo.com/receta");
+  assert.equal(sourceUrl("www.ejemplo.com/receta"), "https://www.ejemplo.com/receta");
+  assert.equal(sourceUrl("ChatGPT"), null);
+  assert.equal(sourceUrl("la abuela"), null);
+  assert.equal(sourceUrl("javascript:alert(1)"), null);
+  assert.equal(sourceUrl(""), null);
+});

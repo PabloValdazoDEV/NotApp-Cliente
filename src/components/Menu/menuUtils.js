@@ -75,6 +75,8 @@ export const weekRangeLabel = (startIso) => {
     : `${formatDay(startIso, { day: "numeric", month: "short" })} – ${formatDay(end, { day: "numeric", month: "short" })}`;
 };
 export const capitalize = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
+// «1 ingrediente», «3 ingredientes».
+export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
 // ---------------------------------------------------------------------------
 // Cantidades
@@ -207,4 +209,17 @@ export const slotsForDay = (mealTypes, hiddenTypes, dishes, date) => {
       dishes: dayDishes.filter((dish) => dish.meal_type_id === type.id).sort((a, b) => a.position - b.position),
     }))
     .filter(({ type, dishes: list }) => (type.active && !type.deleted_at) || list.length > 0);
+};
+
+// Solo se guarda la procedencia si es una web (enlace a la receta original).
+export const sourceUrl = (value = "") => {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const withProtocol = /^www\./i.test(text) ? `https://${text}` : text;
+  try {
+    const url = new URL(withProtocol);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
 };
