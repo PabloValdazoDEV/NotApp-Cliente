@@ -14,7 +14,7 @@ import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import ModalFrame from "../components/Modal/ModalFrame";
 import {
   KIND_BADGES, addDaysIso, buildPeople, capitalize, dishMatchesPerson, dishServings, dishSummary, formatDay,
-  longDay, shortWeekday, slotsForDay, weekDays, weekRangeLabel, weekStartIso,
+  longDay, plural, shortWeekday, slotsForDay, weekDays, weekRangeLabel, weekStartIso,
 } from "../components/Menu/menuUtils";
 import { DishAvatars } from "../components/Menu/v2/shared";
 import { errorMessage, menuKeys } from "../components/Menu/v2/keys";
@@ -25,8 +25,11 @@ import MenuImportSheet from "../components/Menu/v2/MenuImportSheet";
 import ShoppingSheet from "../components/Menu/v2/ShoppingSheet";
 import SettingsSheet from "../components/Menu/v2/SettingsSheet";
 import RecipesExportSheet from "../components/Menu/v2/RecipesExportSheet";
+import { DishSnapshotSheet } from "../components/Menu/v2/RecipeTools";
 import "../components/Menu/Menu.css";
 import "../components/Menu/MenuV2.css";
+
+const RECIPE_PAGE = 40;
 
 const VIEWS = [
   { id: "day", label: "Día" },
@@ -64,6 +67,7 @@ function DishRow({ dish, peopleByKey, householdSize, mealType, onOpen }) {
           {dish.extra_servings > 0 && dish.leftovers_remaining > 0 && dish.leftovers_remaining < dish.extra_servings && <span>· quedan {dish.leftovers_remaining}</span>}
           {dish.added_to_list_at && <span className="mn-badge is-added">En la compra</span>}
           {dish.recipe_from_snapshot && <span>· receta borrada</span>}
+          {dish.cooked_with_old_version && <span>· con una versión anterior</span>}
         </span>
         {dish.notes && <span className="mn-dish-notes">{dish.notes}</span>}
       </span>
@@ -88,6 +92,8 @@ export default function MenuV2({ homeId: homeIdProp }) {
   const [sheet, setSheet] = useState(null);
   const [recipeSearch, setRecipeSearch] = useState("");
   const [recipeTag, setRecipeTag] = useState(null);
+  // El recetario se muestra por tandas para que no pese con muchas recetas.
+  const [recipeLimit, setRecipeLimit] = useState(RECIPE_PAGE);
   const [confirmCopy, setConfirmCopy] = useState(null);
 
   const setupQuery = useQuery({
@@ -170,6 +176,9 @@ export default function MenuV2({ homeId: homeIdProp }) {
       servings: dishServings(dish, householdSize),
       label: `${mealName} · ${capitalize(longDay(dish.date))}`,
       detail: parts.join(" + "),
+      dishId: dish.id,
+      usedOldVersion: Boolean(dish.cooked_with_old_version),
+      version: dish.recipe_version,
       onEditDish: () => setSheet({ type: "dish", dish }),
     };
   };
@@ -323,29 +332,29 @@ export default function MenuV2({ homeId: homeIdProp }) {
       <label className="mn-search">
         <MdSearch aria-hidden="true" />
         <span className="mn-sr">Buscar recetas</span>
-        <input value={recipeSearch} onChange={(event) => setRecipeSearch(event.target.value)} placeholder="Buscar por nombre o ingrediente" />
+        <input value={recipeSearch} onChange={(event) => { setRecipeSearch(event.target.value); setRecipeLimit(RECIPE_PAGE); }} placeholder="Buscar por nombre o ingrediente" />
       </label>
       {(tags.length > 0 || recipes.some((recipe) => recipe.favorite)) && (
         <div className="mn-chips" role="group" aria-label="Filtrar recetas">
-          <button type="button" className="mn-chip" aria-pressed={!recipeTag} onClick={() => setRecipeTag(null)}>Todas</button>
-          {recipes.some((recipe) => recipe.favorite) && <button type="button" className="mn-chip" aria-pressed={recipeTag === "__fav"} onClick={() => setRecipeTag(recipeTag === "__fav" ? null : "__fav")}>★ Favoritas</button>}
-          {tags.map((tag) => <button type="button" key={tag} className="mn-chip" aria-pressed={recipeTag === tag} onClick={() => setRecipeTag(recipeTag === tag ? null : tag)}>{tag}</button>)}
+          <button type="button" className="mn-chip" aria-pressed={!recipeTag} onClick={() => { setRecipeTag(null); setRecipeLimit(RECIPE_PAGE); }}>Todas</button>
+          {recipes.some((recipe) => recipe.favorite) && <button type="button" className="mn-chip" aria-pressed={recipeTag === "__fav"} onClick={() => { setRecipeTag(recipeTag === "__fav" ? null : "__fav"); setRecipeLimit(RECIPE_PAGE); }}>★ Favoritas</button>}
+          {tags.map((tag) => <button type="button" key={tag} className="mn-chip" aria-pressed={recipeTag === tag} onClick={() => { setRecipeTag(recipeTag === tag ? null : tag); setRecipeLimit(RECIPE_PAGE); }}>{tag}</button>)}
         </div>
       )}
       {recipesQuery.isLoading && <p className="mn-help">Cargando recetas…</p>}
       {recipesQuery.isError && <p className="mn-offline">{errorMessage(recipesQuery.error, "No se han podido cargar las recetas.")}</p>}
       {!recipesQuery.isLoading && !recipes.length && (
-        <p className="mn-empty-note">El recetario está vacío. Crea tu primera receta o importa varias desde ChatGPT. Con recetas, el menú calcula los ingredientes de la compra según cuántos coméis.</p>
+        <p className="mn-empty-note">El recetario está vacío. Crea tu primera receta o importa varias desde tu IA. Con recetas, el menú calcula los ingredientes de la compra según cuántos coméis.</p>
       )}
       {recipes.length > 0 && !filteredRecipes.length && <p className="mn-empty-note">No hay recetas con ese filtro.</p>}
       <div className="mn-recipe-grid">
-        {filteredRecipes.map((recipe) => {
+        {filteredRecipes.slice(0, recipeLimit).map((recipe) => {
           const variants = variantsOf.get(recipe.id) || [];
           return (
             <div key={recipe.id} className="mn-recipe-card is-group">
               <button type="button" className="mn-recipe-main" onClick={() => setSheet({ type: "recipe", recipeId: recipe.id })}>
                 <strong>{recipe.favorite && <MdStar aria-label="Favorita" style={{ color: "#d97706", verticalAlign: "-2px" }} />} {recipe.name}</strong>
-                <span>{recipe.servings} raciones{recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ""}{recipe.difficulty ? ` · ${recipe.difficulty}` : ""} · {recipe.ingredient_names?.length || 0} ingredientes</span>
+                <span>{plural(recipe.servings, "ración", "raciones")}{recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ""}{recipe.difficulty ? ` · ${recipe.difficulty}` : ""} · {plural(recipe.ingredient_names?.length || 0, "ingrediente", "ingredientes")}</span>
                 {recipe.times_planned > 0 && <span>Planificada {recipe.times_planned} {recipe.times_planned === 1 ? "vez" : "veces"}</span>}
                 {recipe.tags?.length > 0 && <span className="mn-tags">{recipe.tags.map((tag) => <span className="mn-tag" key={tag}>{tag}</span>)}</span>}
               </button>
@@ -363,6 +372,11 @@ export default function MenuV2({ homeId: homeIdProp }) {
           );
         })}
       </div>
+      {filteredRecipes.length > recipeLimit && (
+        <button type="button" className="mn-dashed" onClick={() => setRecipeLimit((limit) => limit + RECIPE_PAGE)}>
+          Mostrar más ({filteredRecipes.length - recipeLimit} {filteredRecipes.length - recipeLimit === 1 ? "restante" : "restantes"})
+        </button>
+      )}
       <p className="mn-help">{setup.limits.recipes_count} de {setup.limits.max_recipes} recetas de tu plan.</p>
     </>
   );
@@ -450,7 +464,11 @@ export default function MenuV2({ homeId: homeIdProp }) {
           onClose={close}
           onCreateRecipe={() => setSheet({ type: "newRecipe", returnTo: sheet })}
           onOpenRecipe={(recipeId) => setSheet({ type: "recipe", recipeId, dish: sheet.dish?.recipe_id === recipeId ? sheet.dish : null })}
+          onOpenSnapshot={() => setSheet({ type: "snapshot", dish: sheet.dish })}
         />
+      )}
+      {sheet?.type === "snapshot" && (
+        <DishSnapshotSheet dishId={sheet.dish.id} onClose={() => setSheet({ type: "dish", dish: sheet.dish })} />
       )}
       {sheet?.type === "recipe" && (
         <RecipeSheet
@@ -466,7 +484,7 @@ export default function MenuV2({ homeId: homeIdProp }) {
             try {
               const response = await updateDish(sheet.dish.id, { kind: "RECIPE", recipe_id: variantId });
               toast.success("El plato usa ahora esta variante");
-              queryClient.invalidateQueries({ queryKey: menuKeys.weeks(homeId) });
+              queryClient.invalidateQueries({ queryKey: ["menuV2", homeId] });
               setSheet({ type: "recipe", recipeId: variantId, dish: { ...sheet.dish, ...response.dish } });
             } catch (error) {
               toast.error(errorMessage(error));
@@ -499,6 +517,7 @@ export default function MenuV2({ homeId: homeIdProp }) {
           mealTypes={mealTypes}
           householdSize={householdSize}
           recipes={recipes}
+          preferences={setup.preferences || ""}
           isOnline={isOnline}
           onClose={close}
           onImported={(start) => setSelectedDate((current) => (weekStartIso(current || today) === start ? current : start))}
@@ -524,6 +543,8 @@ export default function MenuV2({ homeId: homeIdProp }) {
           homeId={homeId}
           mealTypes={mealTypes}
           householdSize={householdSize}
+          preferences={setup.preferences || ""}
+          isOnline={isOnline}
           onClose={close}
           onOpenMenuImport={() => { setView("week"); openMenuImport(); }}
         />

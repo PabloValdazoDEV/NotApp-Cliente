@@ -82,7 +82,7 @@ export default function ModalImportMenu({ homeId, homeName, weeks = [], onClose,
     return false;
   };
   const onCopyPrompt = async () => {
-    try { await copyTextToClipboard(prompt); toast.success("Estructura copiada para ChatGPT"); }
+    try { await copyTextToClipboard(prompt); toast.success("Estructura copiada para tu IA"); }
     catch { setShowPromptFallback(true); toast.error("Selecciona la estructura para copiarla"); }
   };
   const onPreview = () => {
@@ -101,7 +101,7 @@ export default function ModalImportMenu({ homeId, homeName, weeks = [], onClose,
 
   return <ModalFrame title="Importar menú" onClose={onClose} className="ux-menu-import" width="740px" footer={footer} busy={importMutation.isPending}>
     <div className="ux-menu-import-period"><label>Qué vas a reemplazar<select id="ux-menu-mode" value={mode} disabled={importMutation.isPending} onChange={(event) => changePeriod(event.target.value, event.target.value === "week" ? weekDate : dayDate)}><option value="week">Una semana completa</option><option value="day">Un solo día</option></select></label>{mode === "week" ? <label>Semana<select id="ux-menu-week" value={weekDate} disabled={importMutation.isPending} onChange={(event) => changePeriod("week", event.target.value)}>{weekStarts.map((date) => <option value={date} key={date}>{new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`))}</option>)}</select></label> : <label>Día<input id="ux-menu-date" type="date" min={firstDate} max={lastDate} value={dayDate} disabled={importMutation.isPending} onChange={(event) => changePeriod("day", event.target.value)} /></label>}</div>
-    <div className="ux-menu-import-tools"><button type="button" className="ux-menu-example" disabled={importMutation.isPending || !targetDate} onClick={() => updateText(buildMenuSample(mode, targetDate, true))}>Usar un ejemplo</button><button type="button" className="ux-menu-import-copy" onClick={onCopyPrompt}><MdContentCopy aria-hidden="true" /> Copiar estructura para ChatGPT</button></div>
+    <div className="ux-menu-import-tools"><button type="button" className="ux-menu-example" disabled={importMutation.isPending || !targetDate} onClick={() => updateText(buildMenuSample(mode, targetDate, true))}>Usar un ejemplo</button><button type="button" className="ux-menu-import-copy" onClick={onCopyPrompt}><MdContentCopy aria-hidden="true" /> Copiar estructura para tu IA</button></div>
     {showPromptFallback && <div className="ux-menu-prompt-fallback"><p>Selecciona y copia esta estructura. Tu menú pegado se conserva debajo.</p><textarea aria-label="Estructura para copiar" readOnly value={prompt} onFocus={(event) => event.target.select()} /></div>}
     <label htmlFor="ux-menu-text">Pega una semana completa o un solo día</label>
     <textarea id="ux-menu-text" value={text} disabled={importMutation.isPending} onChange={(event) => updateText(event.target.value)} placeholder={buildMenuSample(mode, targetDate)} />

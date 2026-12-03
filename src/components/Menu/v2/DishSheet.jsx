@@ -11,7 +11,7 @@ import { errorMessage } from "./keys";
 
 const normalize = (text = "") => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function DishSheet({ homeId, setup, people, dish, defaults, recipes = [], isOnline, onClose, onCreateRecipe, onOpenRecipe }) {
+export default function DishSheet({ homeId, setup, people, dish, defaults, recipes = [], isOnline, onClose, onCreateRecipe, onOpenRecipe, onOpenSnapshot }) {
   const queryClient = useQueryClient();
   const isEdit = Boolean(dish?.id);
   const mealTypes = setup.meal_types;
@@ -189,7 +189,10 @@ export default function DishSheet({ homeId, setup, people, dish, defaults, recip
           <div className="mn-section">
             <span className="mn-label">Receta</span>
             {snapshotOnly && !recipeId && (
-              <p className="mn-help">La receta «{dish.title}» se borró del recetario. Este plato conserva su copia; puedes dejarla o elegir otra.</p>
+              <p className="mn-help">
+                La receta «{dish.title}» se borró del recetario. Este plato conserva su copia; puedes dejarla o elegir otra.{" "}
+                {onOpenSnapshot && <button type="button" className="mn-link" onClick={onOpenSnapshot}>Ver la receta guardada</button>}
+              </p>
             )}
             {recipe ? (
               <button type="button" className="mn-option is-blue" aria-pressed="true" onClick={() => setRecipeId(null)}>

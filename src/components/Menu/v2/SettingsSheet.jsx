@@ -9,10 +9,12 @@ import {
 } from "../../../api/menuV2";
 import { Avatar, Switch } from "./shared";
 import { errorMessage } from "./keys";
+import { PreferencesEditor } from "./PreferencesEditor";
 
 const TABS = [
   { id: "types", label: "Comidas" },
   { id: "people", label: "Personas de casa" },
+  { id: "ai", label: "Para la IA" },
 ];
 
 function useAction(homeId) {
@@ -184,12 +186,17 @@ export default function SettingsSheet({ homeId, setup, people, isOnline, onClose
   return (
     <ModalFrame title="Ajustes del menú" onClose={onClose} width="620px">
       <div className="mn-sheet">
-        <div className="mn-tabs" role="tablist" style={{ maxWidth: "none", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+        <div className="mn-tabs" role="tablist" style={{ maxWidth: "none", gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}
         </div>
         {!isOnline && <p className="mn-offline">Sin conexión. Los ajustes se pueden cambiar cuando vuelvas a tener internet.</p>}
         {tab === "types" && <MealTypesTab homeId={homeId} mealTypes={setup.meal_types} action={action} disabled={disabled} />}
         {tab === "people" && <PeopleTab homeId={homeId} setup={setup} people={people} action={action} disabled={disabled} />}
+        {tab === "ai" && (
+          <>
+            <PreferencesEditor homeId={homeId} value={setup.preferences || ""} isOnline={isOnline} />
+          </>
+        )}
         <p className="mn-help">Plan {limits.plan === "FREE" ? "gratuito" : "Premium"}: {limits.recipes_count} de {limits.max_recipes} recetas guardadas.</p>
       </div>
     </ModalFrame>

@@ -1,5 +1,5 @@
 // Textos para exportar e importar recetas y menús (sin React, se prueban con node --test).
-import { UNIT_OPTIONS, describeAmount, sourceUrl } from "../menuUtils.js";
+import { UNIT_OPTIONS, capitalize, describeAmount, formatDay, sourceUrl } from "../menuUtils.js";
 
 export const RECIPE_FORMAT = `RECETA: Lentejas con verduras
 RACIONES: 4
@@ -47,13 +47,20 @@ export const buildRecipePrompt = () => [
 // ---------------------------------------------------------------------------
 const UNIT_LABEL = Object.fromEntries(UNIT_OPTIONS.map((unit) => [unit.value, unit.label]));
 
+// Sin cambiar raciones, la cantidad exacta (para no alterar la receta al
+// volver a importarla). Escalada, se redondea solo lo justo.
 const scaledNumber = (quantity, unit, factor) => {
   const value = Number(quantity) * factor;
+  if (factor === 1) return String(Number(quantity)).replace(".", ",");
   const rounded = ["G", "ML"].includes(unit) && value >= 10
-    ? Math.round(value / 5) * 5
-    : Math.round(value * 100) / 100;
+    ? Math.round(value)
+    : ["KG", "L"].includes(unit) ? Math.round(value * 1000) / 1000 : Math.round(value * 100) / 100;
   return String(rounded).replace(".", ",");
 };
+
+// Un paso por línea; si tiene varias, las siguientes van con sangría y el
+// importador las vuelve a unir al mismo paso.
+const stepText = (text = "") => String(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n   ");
 
 const scale = (recipe, servings) => {
   const base = Number(recipe.servings) || 1;
@@ -61,7 +68,7 @@ const scale = (recipe, servings) => {
   return { factor: target / base, servings: target };
 };
 
-// Mismo formato que «Importar recetas»: se puede pegar en ChatGPT y volver a importar.
+// Mismo formato que «Importar recetas»: se puede pegar en tu IA y volver a importar.
 export const recipeToImportText = (recipe, servings) => {
   const { factor, servings: target } = scale(recipe, servings);
   const lines = [`RECETA: ${recipe.name}`, `RACIONES: ${target}`];
@@ -78,9 +85,13 @@ export const recipeToImportText = (recipe, servings) => {
   }
   if (recipe.steps?.length) {
     lines.push("PASOS:");
-    recipe.steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+    recipe.steps.forEach((step, index) => lines.push(`${index + 1}. ${stepText(step)}`));
   }
-  if (recipe.notes) lines.push(`NOTAS: ${recipe.notes.replace(/\s*\n\s*/g, " ")}`);
+  if (recipe.notes) {
+    // Las notas pueden ocupar varias líneas (el importador las junta de nuevo).
+    const [first, ...rest] = String(recipe.notes).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (first) lines.push(`NOTAS: ${first}`, ...rest);
+  }
   return lines.join("\n");
 };
 
@@ -137,7 +148,21 @@ export const buildMenuSample = (mealTypes) => {
 };
 
 // fullRecipes: recetas completas del recetario para que la IA las conozca a fondo.
-export const buildMenuPrompt = ({ mealTypes, householdSize, recipes = [], withRecipes, fullRecipes = null }) => {
+// Lo comido los últimos días, agrupado por día: «- Lunes 23: Lentejas (Comida), Tortilla (Cena)».
+export const recentDishesText = (dishes = []) => {
+  const byDay = new Map();
+  for (const dish of dishes) {
+    if (!dish?.title) continue;
+    byDay.set(dish.date, [...(byDay.get(dish.date) || []), dish.meal ? `${dish.title} (${dish.meal})` : dish.title]);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, titles]) => `- ${capitalize(formatDay(date, { weekday: "long", day: "numeric" }))}: ${titles.join(", ")}`)
+    .join("\n");
+};
+
+// preferences: preferencias fijas del hogar; recentDishes: lo comido los últimos días.
+export const buildMenuPrompt = ({ mealTypes, householdSize, recipes = [], withRecipes, fullRecipes = null, preferences = "", recentDishes = [] }) => {
   const names = mealTypes.filter((type) => type.active && !type.deleted_at).map((type) => type.name);
   const known = (fullRecipes || recipes).map((recipe) => recipe.name);
   const people = `${householdSize} ${householdSize === 1 ? "persona" : "personas"}`;
@@ -184,6 +209,13 @@ export const buildMenuPrompt = ({ mealTypes, householdSize, recipes = [], withRe
       recipesToImportText(fullRecipes),
       "```",
     );
+  }
+  if (preferences?.trim()) {
+    lines.push("", "Preferencias de casa (tenlas siempre en cuenta):", preferences.trim());
+  }
+  const recent = recentDishesText(recentDishes);
+  if (recent) {
+    lines.push("", "Lo que hemos comido estos últimos días (no lo repitas, salvo que te lo pida):", recent);
   }
   lines.push("", "Lo que quiero para la semana: ");
   return lines.join("\n");

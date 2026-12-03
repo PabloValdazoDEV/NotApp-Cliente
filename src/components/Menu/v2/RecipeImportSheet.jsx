@@ -1,4 +1,4 @@
-// Importar recetas pegadas (por ejemplo, desde ChatGPT).
+// Importar recetas pegadas (por ejemplo, desde tu IA).
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
@@ -6,7 +6,7 @@ import { MdContentCopy } from "react-icons/md";
 import ModalFrame from "../../Modal/ModalFrame";
 import { importRecipes, previewRecipeImport } from "../../../api/menuV2";
 import { copyTextToClipboard } from "../../../utils/clipboard";
-import { describeAmount } from "../menuUtils";
+import { describeAmount, plural } from "../menuUtils";
 import { errorMessage } from "./keys";
 import { RECIPE_FORMAT, buildRecipePrompt } from "./recipeText";
 import { ChangeList } from "./RecipeTools";
@@ -20,6 +20,8 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
   const [chosen, setChosen] = useState(new Set());
   // Si ya existe una receta con el mismo nombre: reemplazarla (por defecto) o guardar otra.
   const [modes, setModes] = useState({});
+  // Con varias recetas del mismo nombre: cuál se reemplaza (índice → id).
+  const [targets, setTargets] = useState({});
   const [showPrompt, setShowPrompt] = useState(false);
 
   const previewMutation = useMutation({
@@ -27,7 +29,20 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
     onSuccess: (response) => {
       setPreview({ text, recipes: response.recipes });
       setChosen(new Set(response.recipes.map((recipe, index) => (recipe.errors?.length ? null : index)).filter((index) => index !== null)));
-      setModes(Object.fromEntries(response.recipes.map((recipe, index) => [index, recipe.existing ? "replace" : "new"])));
+      // Cada receta existente solo se puede reemplazar una vez: si dos recetas
+      // pegadas coinciden con la misma, la segunda usa otra candidata o se guarda como nueva.
+      const used = new Set();
+      const nextModes = {};
+      const nextTargets = {};
+      response.recipes.forEach((recipe, index) => {
+        const candidates = recipe.existing ? (recipe.existing.candidates?.length ? recipe.existing.candidates : [recipe.existing]) : [];
+        const free = candidates.find((candidate) => !used.has(candidate.id));
+        nextModes[index] = free ? "replace" : "new";
+        nextTargets[index] = free?.id || recipe.existing?.id || null;
+        if (free) used.add(free.id);
+      });
+      setModes(nextModes);
+      setTargets(nextTargets);
     },
     onError: (error) => { setPreview(null); toast.error(errorMessage(error)); },
   });
@@ -49,7 +64,7 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
   const free = limits ? Math.max(0, limits.max_recipes - limits.recipes_count) : Infinity;
 
   const copyPrompt = async () => {
-    try { await copyTextToClipboard(buildRecipePrompt()); toast.success("Instrucciones copiadas. Pégalas en ChatGPT."); }
+    try { await copyTextToClipboard(buildRecipePrompt()); toast.success("Instrucciones copiadas. Pégalas en tu IA."); }
     catch { setShowPrompt(true); }
   };
   const runImport = () => {
@@ -57,9 +72,9 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
     const recipes = validPreview.recipes
       .map((recipe, index) => ({ recipe, index }))
       .filter(({ index }) => chosen.has(index))
-      .map(({ recipe: { name, servings, prep_minutes, difficulty, tags, utensils, notes, steps, ingredients, existing }, index }) => ({
-        name, servings, prep_minutes, difficulty, tags, utensils, notes, steps,
-        ...(existing && modes[index] === "replace" ? { replace_id: existing.id } : {}),
+      .map(({ recipe: { name, servings, prep_minutes, difficulty, tags, utensils, notes, steps, ingredients, existing, present }, index }) => ({
+        name, servings, prep_minutes, difficulty, tags, utensils, notes, steps, present,
+        ...(existing && modes[index] === "replace" ? { replace_id: targets[index] || existing.id } : {}),
         ingredients: ingredients.map(({ name: ingredientName, quantity, unit, pantry, item_id }) => ({ name: ingredientName, quantity, unit, pantry, item_id })),
       }));
     if (!recipes.length) { toast.error("Marca al menos una receta"); return; }
@@ -74,7 +89,7 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
       <button type="button" className="mn-secondary" onClick={onClose} disabled={busy}>Cancelar</button>
       {validPreview ? (
         <button type="button" className="mn-primary" onClick={runImport} disabled={busy || !chosen.size || !isOnline}>
-          {busy ? "Guardando…" : `Importar ${chosen.size} ${chosen.size === 1 ? "receta" : "recetas"}`}
+          {busy ? "Guardando…" : `Importar (${chosen.size})`}
         </button>
       ) : (
         <button type="button" className="mn-primary" onClick={() => previewMutation.mutate()} disabled={!text.trim() || previewMutation.isPending || !isOnline}>
@@ -89,8 +104,8 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
     <ModalFrame title="Importar recetas" onClose={onClose} busy={busy} width="680px" footer={footer}>
       <div className="mn-sheet">
         <div className="mn-banner">
-          <span>Pide a ChatGPT las recetas con este formato y pega aquí la respuesta. Puedes importar hasta 20 a la vez.</span>
-          <button type="button" className="mn-secondary" onClick={copyPrompt} style={{ minHeight: 40 }}><MdContentCopy aria-hidden="true" /> Copiar instrucciones para ChatGPT</button>
+          <span>Pide a tu IA las recetas con este formato y pega aquí la respuesta. Puedes importar hasta 20 a la vez.</span>
+          <button type="button" className="mn-secondary" onClick={copyPrompt} style={{ minHeight: 40 }}><MdContentCopy aria-hidden="true" /> Copiar instrucciones para tu IA</button>
         </div>
         {showPrompt && (
           <label className="mn-field">Selecciona y copia estas instrucciones
@@ -109,23 +124,45 @@ export default function RecipeImportSheet({ homeId, isOnline, limits, onClose })
               <div className="mn-group-head">
                 <label style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
                   <input type="checkbox" style={{ width: 22, height: 22 }} checked={chosen.has(index)} onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(index); else next.delete(index); return next; })} />
-                  <span><b>{recipe.name || "Sin nombre"}</b><small>{recipe.servings} raciones{recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ""} · {recipe.ingredients.length} ingredientes · {recipe.steps.length} pasos</small></span>
+                  <span><b>{recipe.name || "Sin nombre"}</b><small>{plural(recipe.servings, "ración", "raciones")}{recipe.prep_minutes ? ` · ${recipe.prep_minutes} min` : ""} · {plural(recipe.ingredients.length, "ingrediente", "ingredientes")} · {plural(recipe.steps.length, "paso", "pasos")}</small></span>
                 </label>
               </div>
-              {recipe.existing && (
+              {recipe.existing && (() => {
+                const candidates = recipe.existing.candidates?.length ? recipe.existing.candidates : [recipe.existing];
+                const target = candidates.find((candidate) => candidate.id === targets[index]) || candidates[0];
+                return (
                 <div className="mn-exists">
-                  <p className="mn-help"><span className="mn-badge is-free">Ya existe</span> Ya tienes «{recipe.existing.name}» en el recetario.</p>
+                  {candidates.length > 1
+                    ? <p className="mn-help"><span className="mn-badge is-free">Ya existe</span> Tienes {candidates.length} recetas que se llaman así. Elige cuál reemplazar o guárdala como nueva.</p>
+                    : <p className="mn-help"><span className="mn-badge is-free">Ya existe</span> Ya tienes «{recipe.existing.name}» en el recetario.</p>}
                   <div className="mn-segment is-two" role="group" aria-label={`Qué hacer con ${recipe.existing.name}`}>
                     <button type="button" aria-pressed={modes[index] === "replace"} onClick={() => setModes((current) => ({ ...current, [index]: "replace" }))}>Reemplazar la existente</button>
                     <button type="button" aria-pressed={modes[index] === "new"} onClick={() => setModes((current) => ({ ...current, [index]: "new" }))}>Guardar como nueva</button>
                   </div>
+                  {candidates.length > 1 && (
+                    <label className="mn-field">Receta a reemplazar
+                      <select value={target.id} onChange={(event) => setTargets((current) => ({ ...current, [index]: event.target.value }))} disabled={modes[index] !== "replace"}>
+                        {candidates.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {[
+                              candidate.name,
+                              candidate.variant_label && `variante ${candidate.variant_label}`,
+                              candidate.servings && plural(candidate.servings, "ración", "raciones"),
+                              candidate.ingredient_count != null && plural(candidate.ingredient_count, "ingrediente", "ingredientes"),
+                            ].filter(Boolean).join(" · ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {modes[index] === "replace"
-                    ? (recipe.existing.changed
-                      ? <><span className="mn-label">Cambios respecto a la que tienes</span><ChangeList lines={recipe.existing.lines} /><p className="mn-help">La versión anterior queda en su historial.</p></>
+                    ? (target.changed
+                      ? <><span className="mn-label">Cambios respecto a la que tienes</span><ChangeList lines={target.lines} /><p className="mn-help">La versión anterior queda en su historial.</p></>
                       : <p className="mn-help">Es igual que la que ya tienes: no cambiará nada.</p>)
-                    : <p className="mn-help">Tendrás dos recetas con el mismo nombre.</p>}
+                    : <p className="mn-help">Tendrás {candidates.length + 1} recetas con el mismo nombre.</p>}
                 </div>
-              )}
+                );
+              })()}
               {hasErrors && <p className="mn-help" style={{ color: "#9a4b00" }}>Revisa: {recipe.errors.join(" · ")}. Puedes importarla igualmente y corregirla después.</p>}
               <div className="mn-ingredients">
                 {recipe.ingredients.map((ingredient, position) => (

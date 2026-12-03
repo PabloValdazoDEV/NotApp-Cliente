@@ -5,10 +5,10 @@ import toast from "react-hot-toast";
 import { MdContentCopy, MdRestore } from "react-icons/md";
 import ModalFrame from "../../Modal/ModalFrame";
 import {
-  createRecipeVariant, getRecipeVersion, getRecipeVersions, previewRecipeReplace, replaceRecipe, restoreRecipeVersion,
+  createRecipeVariant, getDishRecipeSnapshot, getRecipeVersion, getRecipeVersions, previewRecipeReplace, replaceRecipe, restoreRecipeVersion,
 } from "../../../api/menuV2";
 import { copyTextToClipboard } from "../../../utils/clipboard";
-import { describeAmount } from "../menuUtils";
+import { capitalize, describeAmount, longDay } from "../menuUtils";
 import { recipeToImportText } from "./recipeText";
 import { errorMessage, menuKeys } from "./keys";
 
@@ -52,7 +52,7 @@ export function ReplaceRecipeSheet({ homeId, recipe, isOnline, onClose, onDone }
   const valid = preview && preview.text === text && !preview.errors?.length;
   const nameChanged = valid && preview.new_name && preview.new_name !== preview.current_name;
   const copy = async () => {
-    try { await copyTextToClipboard(recipeToImportText(recipe, recipe.servings)); toast.success("Receta copiada. Pégala en ChatGPT y pídele el cambio."); }
+    try { await copyTextToClipboard(recipeToImportText(recipe, recipe.servings)); toast.success("Receta copiada. Pégala en tu IA y pídele el cambio."); }
     catch { toast.error("No se ha podido copiar"); }
   };
 
@@ -72,10 +72,10 @@ export function ReplaceRecipeSheet({ homeId, recipe, isOnline, onClose, onDone }
       <div className="mn-sheet">
         <ol className="mn-how">
           <li>
-            <span>Copia la receta y pídele a ChatGPT el cambio (por ejemplo, «cámbiale las patatas por ñoquis»).</span>
+            <span>Copia la receta y pide el cambio a tu IA.</span>
             <button type="button" className="mn-secondary" onClick={copy}><MdContentCopy aria-hidden="true" /> Copiar receta</button>
           </li>
-          <li><span>Pega aquí su respuesta. Se actualiza esta misma receta; no se crea otra.</span></li>
+          <li><span>Pega aquí su respuesta.</span></li>
         </ol>
         <label className="mn-field">Receta nueva
           <textarea value={text} onChange={(event) => setText(event.target.value)} rows={8} placeholder={"RECETA: …\nRACIONES: …\nINGREDIENTES:\n- …"} disabled={replaceMutation.isPending} />
@@ -92,6 +92,11 @@ export function ReplaceRecipeSheet({ homeId, recipe, isOnline, onClose, onDone }
           <section className="mn-section">
             <h3>Qué va a cambiar</h3>
             <ChangeList lines={preview.diff.lines.filter((line) => !line.startsWith("Nombre:"))} />
+            {preview.kept_sections?.length > 0 && (
+              <p className="mn-help">
+                <strong>Se mantienen:</strong> {new Intl.ListFormat("es", { type: "conjunction" }).format(preview.kept_sections)}.
+              </p>
+            )}
             {nameChanged && (
               <div className="mn-choice-group" role="radiogroup" aria-label="Nombre de la receta">
                 <span className="mn-label">El texto trae otro nombre</span>
@@ -100,11 +105,35 @@ export function ReplaceRecipeSheet({ homeId, recipe, isOnline, onClose, onDone }
               </div>
             )}
             {preview.extra_recipes > 0 && <p className="mn-help">El texto traía más recetas; solo se usa la primera.</p>}
-            <p className="mn-help">Se mantienen la favorita, los productos de la compra de cada ingrediente y los días ya pasados del menú. Si te arrepientes, la versión anterior queda en el historial.</p>
+            <p className="mn-help">Si te arrepientes, la versión anterior queda en el historial.</p>
           </section>
         )}
       </div>
     </ModalFrame>
+  );
+}
+
+// Receta guardada (una versión del historial o la copia de un plato), solo lectura.
+export function RecipeDataView({ data = {} }) {
+  return (
+    <>
+      <h3 className="mn-version-title">{data.name} · {data.servings} {data.servings === 1 ? "ración" : "raciones"}</h3>
+      <section className="mn-section">
+        <h3>Ingredientes</h3>
+        <div className="mn-ingredients">
+          {(data.ingredients || []).map((ingredient, index) => (
+            <div className="mn-ingredient" key={`${ingredient.name}-${index}`}>
+              <span><b>{ingredient.name}</b></span>
+              <strong>{describeAmount(ingredient.quantity, ingredient.unit)}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+      {data.utensils?.length > 0 && <section className="mn-section"><h3>Utensilios</h3><p className="mn-help">{data.utensils.join(", ")}</p></section>}
+      {data.steps?.length > 0 && (
+        <section className="mn-section"><h3>Preparación</h3><ol className="mn-steps">{data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></section>
+      )}
+    </>
   );
 }
 
@@ -135,22 +164,7 @@ function VersionDetail({ versionId, current, isOnline, onBack, onRestored }) {
         <strong>Versión {version.number}{current ? " · la actual" : ""}</strong>
         <span>{formatWhen(version.created_at)}</span>
       </div>
-      <h3 className="mn-version-title">{data.name} · {data.servings} {data.servings === 1 ? "ración" : "raciones"}</h3>
-      <section className="mn-section">
-        <h3>Ingredientes</h3>
-        <div className="mn-ingredients">
-          {(data.ingredients || []).map((ingredient, index) => (
-            <div className="mn-ingredient" key={`${ingredient.name}-${index}`}>
-              <span><b>{ingredient.name}</b></span>
-              <strong>{describeAmount(ingredient.quantity, ingredient.unit)}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-      {data.utensils?.length > 0 && <section className="mn-section"><h3>Utensilios</h3><p className="mn-help">{data.utensils.join(", ")}</p></section>}
-      {data.steps?.length > 0 && (
-        <section className="mn-section"><h3>Preparación</h3><ol className="mn-steps">{data.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></section>
-      )}
+      <RecipeDataView data={data} />
       {!current && (confirm ? (
         <div className="mn-banner">
           <span>La receta volverá a estar como en esta versión. La que tienes ahora no se pierde: queda en el historial.</span>
@@ -166,8 +180,8 @@ function VersionDetail({ versionId, current, isOnline, onBack, onRestored }) {
   );
 }
 
-export function RecipeHistorySheet({ recipe, isOnline, onClose }) {
-  const [selected, setSelected] = useState(null);
+export function RecipeHistorySheet({ recipe, isOnline, onClose, initialVersionId = null }) {
+  const [selected, setSelected] = useState(initialVersionId ? { id: initialVersionId, is_current: false } : null);
   const query = useQuery({ queryKey: versionsKey(recipe.id), queryFn: () => getRecipeVersions(recipe.id) });
   const versions = query.data?.versions || [];
   const footer = <div className="mn-sheet-actions"><div className="mn-actions-main"><button type="button" className="mn-secondary" onClick={onClose}>Cerrar</button></div></div>;
@@ -191,7 +205,7 @@ export function RecipeHistorySheet({ recipe, isOnline, onClose }) {
           )}
           {versions.length > 0 && (
             <>
-              <p className="mn-help">Toca una versión para verla o volver a ella. Volver a una versión no borra nada.</p>
+              <p className="mn-help">Toca una versión para verla o recuperarla.</p>
               <ul className="mn-version-list">
                 {versions.map((version) => (
                   <li key={version.id}>
@@ -231,6 +245,7 @@ export function CreateVariantSheet({ homeId, recipe, rootName, isOnline, onClose
   });
   const submit = (event) => {
     event?.preventDefault();
+    if (mutation.isPending || !isOnline) return;
     if (!label.trim()) { toast.error("Escribe qué cambia en esta variante"); return; }
     mutation.mutate();
   };
@@ -245,10 +260,7 @@ export function CreateVariantSheet({ homeId, recipe, rootName, isOnline, onClose
   return (
     <ModalFrame title="Crear una variante" onClose={onClose} busy={mutation.isPending} width="480px" footer={footer}>
       <form className="mn-sheet" onSubmit={submit}>
-        <p className="mn-help">
-          Una variante es la misma receta con algún cambio, por ejemplo con ñoquis en lugar de patatas. Se copia «{recipe.name}» tal como está
-          y después cambias lo que sea distinto. Cada variante tiene sus propios ingredientes, así que la compra sale bien.
-        </p>
+        <p className="mn-help">Se copia «{recipe.name}» y cambias lo que sea distinto.</p>
         <label className="mn-field">¿Qué cambia?
           <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={40} placeholder="Con ñoquis" autoFocus />
         </label>
@@ -258,3 +270,38 @@ export function CreateVariantSheet({ homeId, recipe, rootName, isOnline, onClose
   );
 }
 
+// ---------------------------------------------------------------------------
+// La receta tal como era el día que se cocinó un plato
+// ---------------------------------------------------------------------------
+export function DishSnapshotSheet({ dishId, onClose, onOpenVersion }) {
+  const query = useQuery({ queryKey: ["menuV2", "dishSnapshot", dishId], queryFn: () => getDishRecipeSnapshot(dishId) });
+  const data = query.data;
+  const footer = (
+    <div className="mn-sheet-actions">
+      <div className="mn-actions-main">
+        {data?.version_id && onOpenVersion && (
+          <button type="button" className="mn-secondary" onClick={() => onOpenVersion(data.version_id)}>Ver en el historial</button>
+        )}
+        <button type="button" className="mn-primary" onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  );
+  return (
+    <ModalFrame title="La receta de ese día" onClose={onClose} width="560px" footer={footer}>
+      <div className="mn-sheet">
+        {query.isLoading && <p className="mn-help">Cargando…</p>}
+        {query.isError && <p className="mn-offline">{errorMessage(query.error)}</p>}
+        {data && (
+          <>
+            <p className="mn-recipe-scope">
+              Así era la receta el {longDay(data.dish.date)}{data.version ? ` (versión ${data.version})` : ""}.
+              {data.dish.recipe_id ? " Después se cambió; la receta actual es distinta." : " Después se borró del recetario."}
+            </p>
+            <RecipeDataView data={data.snapshot} />
+            {data.snapshot?.snapshot_at && <p className="mn-help">Copia guardada el {capitalize(longDay(String(data.snapshot.snapshot_at).slice(0, 10)))}.</p>}
+          </>
+        )}
+      </div>
+    </ModalFrame>
+  );
+}

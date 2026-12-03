@@ -75,6 +75,8 @@ export const weekRangeLabel = (startIso) => {
     : `${formatDay(startIso, { day: "numeric", month: "short" })} – ${formatDay(end, { day: "numeric", month: "short" })}`;
 };
 export const capitalize = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
+// «1 ingrediente», «3 ingredientes».
+export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
 // ---------------------------------------------------------------------------
 // Cantidades

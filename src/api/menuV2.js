@@ -53,6 +53,9 @@ export const restoreRecipeVersion = (versionId) => request("post", `${base}/reci
 export const previewRecipeReplace = (recipeId, text) => request("post", `${base}/recipes/${recipeId}/replace/preview`, { text });
 export const replaceRecipe = (recipeId, data) => request("post", `${base}/recipes/${recipeId}/replace`, data);
 export const createRecipeVariant = (recipeId, label) => request("post", `${base}/recipes/${recipeId}/variants`, { label });
+export const getDishRecipeSnapshot = (dishId) => request("get", `${base}/dishes/${dishId}/recipe-snapshot`);
+export const saveMenuPreferences = (homeId, preferences) => request("put", `${base}/home/${homeId}/preferences`, { preferences });
+export const getRecentDishes = (homeId, days = 14) => request("get", `${base}/home/${homeId}/recent-dishes`, undefined, { days });
 
 export const previewMenuImportV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import/preview`, data);
 export const importMenuV2 = (homeId, data) => request("post", `${base}/home/${homeId}/menu/import`, data);

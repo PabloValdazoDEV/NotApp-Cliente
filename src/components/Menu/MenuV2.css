@@ -113,6 +113,7 @@
 .mn-grid-dish>span{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:11px;font-weight:700;color:#475569}
 .mn-grid-add{align-self:center;width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border-radius:999px;border:1.5px dashed #c9d3e0;background:transparent;color:#64748b;font-size:16px;line-height:1;opacity:.7}
 .mn-grid-add:hover,.mn-grid-add:focus-visible{opacity:1;border-color:#2563eb;color:#2563eb;background:#eaf1ff}
+@media(hover:hover){.mn-grid-add{opacity:0}.mn-grid-cell:hover .mn-grid-add,.mn-grid-add:focus-visible{opacity:1}}
 .mn-grid-add svg{display:block}
 .mn-layout{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
 .mn-layout>.mn-layout-main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:12px}
@@ -178,6 +179,8 @@
 .mn-actions-main{display:flex;gap:8px;margin-left:auto}
 .mn-actions-note{flex:1;min-width:0;font-size:13px;color:#334155}
 @media(max-width:520px){.mn-actions-main{width:100%;margin-left:0}.mn-actions-main>*{flex:1}}
+/* Pie de la receta: Editar, A la compra y Planificar en una sola fila en el móvil. */
+@media(max-width:520px){.mn-sheet-actions.is-row{flex-wrap:nowrap;gap:6px}.mn-sheet-actions.is-row .mn-actions-main{width:auto;flex:2;gap:6px}.mn-sheet-actions.is-row>button,.mn-sheet-actions.is-row .mn-actions-main>button{flex:1;min-width:0;padding:0 8px;font-size:13px}}
 
 /* Receta */
 .mn-ingredients{display:flex;flex-direction:column}
@@ -366,7 +369,7 @@ button.mn-pill[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff}
 .mn-step-edit .mn-step-side select.mn-step-number{width:44px;height:36px;min-height:36px;margin:0;padding:0 16px 0 8px;border:1px solid #c9d7f2;border-radius:999px;background-color:#eaf1ff;background-position:right 5px center;background-size:12px 12px;color:#1d4ed8;font-family:Poppins,sans-serif;font-weight:700;font-size:14px;text-align:center}
 .mn-step-handle{width:36px;height:30px;display:grid;place-items:center;border:0;background:transparent;color:#94a3b8;font-size:20px;cursor:grab;touch-action:none}
 .mn-step-handle:active{cursor:grabbing}
-@media(hover:none){.mn-step-handle{display:none}}
+@media(hover:none){.mn-step-handle,.mn-hover-only{display:none}}
 .mn-step-tools{gap:4px}
 .mn-step-tools .mn-icon{width:40px;height:40px;min-width:40px}
 .mn-source-link{color:#1d4ed8;font-weight:600;overflow-wrap:anywhere}
@@ -375,6 +378,7 @@ button.mn-pill[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff}
 .mn-actions-split>button{flex-direction:column;gap:2px;padding:8px 12px;line-height:1.25;text-align:center}
 .mn-actions-split>button>span{font-size:14px;font-weight:700}
 .mn-actions-split>button>small{font-family:'Open Sans',sans-serif;font-size:11px;font-weight:500;opacity:.85}
+@media(max-width:520px){.mn-actions-split>button>span{font-size:13px;white-space:nowrap}}
 .mn-recipe-scope{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:#fff8e8;border:1px solid #f1d9a6;color:#5c4206;font-size:13px;line-height:1.5}
 
 /* Exportar recetas */
@@ -436,5 +440,12 @@ button.mn-pill[aria-pressed=true]{border-color:#7c3aed;background:#ede4ff}
 .mn-segment.is-two button{min-height:40px;font-size:12px;line-height:1.2;padding:4px 6px}
 .mn-recipe-scope.is-new-variant{background:#f5f0ff;border-color:#e4d8ff;color:#3b2a6b}
 .mn-share-panel{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e5eaf2}
-.mn-tip{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#eaf1ff;border:1px solid #c9d7f2;color:#1e3a8a;font-size:13px;line-height:1.5}
-.mn-tip .mn-export-actions>button{flex:0 1 auto}
+.mn-tip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:12px;background:#eaf1ff;border:1px solid #c9d7f2;color:#1e3a8a;font-size:12px;line-height:1.5}
+.mn-tip>button{flex:0 0 auto}
+.mn-preferences{display:flex;flex-direction:column;gap:8px}
+.mn-preferences-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mn-preferences-actions .mn-help{flex:1 1 220px}
+.mn-preferences-actions .mn-secondary{min-height:44px;border-radius:10px;font-size:13px}
+.mn-ai-extra{border:1px solid #dce5f1;border-radius:12px;background:white;padding:10px 12px}
+.mn-ai-extra>summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-size:13px;font-weight:700;color:#1d4ed8}
+.mn-ai-extra[open]>summary{margin-bottom:8px}

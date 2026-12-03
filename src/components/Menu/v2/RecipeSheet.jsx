@@ -9,7 +9,7 @@ import { createRecipe, deleteRecipe, getRecipe, setRecipeFavorite, updateRecipe 
 import { UNIT_OPTIONS, describeAmount, formatDay, isLikelyPantry, parseQuantityInput, sourceUrl } from "../menuUtils";
 import { Stepper } from "./shared";
 import { recipeToImportText, recipeToWhatsApp, whatsAppUrl } from "./recipeText";
-import { CreateVariantSheet, RecipeHistorySheet, ReplaceRecipeSheet } from "./RecipeTools";
+import { CreateVariantSheet, DishSnapshotSheet, RecipeHistorySheet, ReplaceRecipeSheet } from "./RecipeTools";
 import { copyTextToClipboard } from "../../../utils/clipboard";
 import { errorMessage, menuKeys } from "./keys";
 
@@ -32,6 +32,9 @@ const toForm = (recipe) => ({
   steps: recipe?.steps?.length ? recipe.steps.map((text) => emptyStep(text)) : [emptyStep()],
   notes: recipe?.notes || "",
   source: sourceUrl(recipe?.source) || "",
+  // Procedencias antiguas que no son una web (p. ej. «La abuela»): no se
+  // muestran, pero tampoco se borran al guardar.
+  originalSource: recipe?.source || "",
   favorite: Boolean(recipe?.favorite),
   ingredients: recipe?.ingredients?.length
     ? recipe.ingredients.map((ingredient) => ({
@@ -158,16 +161,22 @@ function RecipeForm({ form, setForm, disabled }) {
 
       <div className="mn-section">
         <span className="mn-label">Pasos</span>
-        {form.steps.length > 1 && <p className="mn-help">Para cambiar un paso de sitio, toca su número y elige la posición{" "}o arrástralo desde <MdDragIndicator aria-hidden="true" style={{ verticalAlign: "-3px" }} />.</p>}
+        {form.steps.length > 1 && <p className="mn-help">Para cambiar un paso de sitio, toca su número y elige la posición<span className="mn-hover-only">{" "}o arrástralo desde <MdDragIndicator aria-hidden="true" style={{ verticalAlign: "-3px" }} /></span>.</p>}
         <ol className="mn-step-list">
           {form.steps.map((step, index) => (
             <li
               className={`mn-step-edit${dragKey === step.key ? " is-dragging" : ""}${overKey === step.key && dragKey !== step.key ? " is-over" : ""}`}
               key={step.key}
               draggable={dragKey === step.key}
-              onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", step.key); }}
+              onDragStart={(event) => {
+                // Solo se arrastra el paso entero desde su asa (no el texto seleccionado),
+                // con un tipo propio para que no se pegue en ningún campo de texto.
+                if (event.target !== event.currentTarget) return;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("application/x-notapp-step", step.key);
+              }}
               onDragOver={(event) => { if (!dragKey) return; event.preventDefault(); if (overKey !== step.key) setOverKey(step.key); }}
-              onDrop={(event) => { event.preventDefault(); if (dragKey) dropOn(step.key); }}
+              onDrop={(event) => { if (!dragKey) return; event.preventDefault(); dropOn(step.key); }}
               onDragEnd={endDrag}
             >
               <div className="mn-step-side">
@@ -250,7 +259,9 @@ const formToPayload = (form) => {
       utensils: form.utensils.split(",").map((item) => item.trim()).filter(Boolean),
       steps: form.steps.map((step) => step.text.trim()).filter(Boolean),
       notes: form.notes.trim() || null,
-      source: sourceUrl(form.source),
+      source: form.source.trim()
+        ? sourceUrl(form.source)
+        : form.originalSource && !sourceUrl(form.originalSource) ? form.originalSource : null,
       favorite: form.favorite,
       ingredients,
       ...(form.isVariant ? { variant_label: form.variant_label.trim() } : {}),
@@ -268,11 +279,11 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   const [panel, setPanel] = useState(null);
   const [newVariant, setNewVariant] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [historyStart, setHistoryStart] = useState(null);
   // Aviso de novedad (una sola vez por dispositivo).
   const [showTip, setShowTip] = useState(() => {
     try { return localStorage.getItem("notapp.recipeToolsTip") !== "seen"; } catch { return false; }
   });
-  const toolsRef = useRef(null);
   const dismissTip = () => {
     setShowTip(false);
     try { localStorage.setItem("notapp.recipeToolsTip", "seen"); } catch { /* sin almacenamiento: se volverá a mostrar */ }
@@ -296,6 +307,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
     queryClient.invalidateQueries({ queryKey: ["menuV2", homeId] });
     if (activeId) queryClient.invalidateQueries({ queryKey: menuKeys.recipe(activeId) });
     queryClient.invalidateQueries({ queryKey: ["menuV2Recipe"] });
+    queryClient.invalidateQueries({ queryKey: ["menuV2", "recipeVersions"] });
   };
   const saveMutation = useMutation({
     mutationFn: (payload) => (isNew ? createRecipe(homeId, payload) : updateRecipe(activeId, payload)),
@@ -362,9 +374,8 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
         )}
         {!isNew && !newVariant && (
           <p className="mn-recipe-scope">
-            <strong>Estás cambiando la receta del recetario.</strong>{" "}
-            Se aplica a todos los días que la usen de hoy en adelante; los días pasados conservan la versión anterior.
-            {dishContext && " Para cambiar solo este día (quién come, raciones o táperes), cancela y usa «Cambiar este plato»."}
+            <strong>Cambia la receta para todos los días.</strong> Los días pasados no cambian.
+            {dishContext && " ¿Solo este día? Cancela y usa «Cambiar este plato»."}
           </p>
         )}
         <RecipeForm form={form} setForm={setForm} disabled={busy} />
@@ -395,7 +406,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   const copyForChatGpt = async () => {
     try {
       await copyTextToClipboard(recipeToImportText(recipe, shownServings));
-      toast.success("Receta copiada. Pégala en ChatGPT; si la cambia, puedes volver a importarla.");
+      toast.success("Receta copiada. Pégala en tu IA; si la cambia, puedes volver a importarla.");
     } catch {
       toast.error("No se ha podido copiar la receta");
     }
@@ -410,15 +421,15 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
     <div className="mn-actions-split">
       <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>
         <span>Cambiar la receta</span>
-        <small>Ingredientes y pasos · todos los días</small>
+        <small>Para todos los días</small>
       </button>
       <button type="button" className="mn-primary" onClick={dishContext.onEditDish}>
         <span>Cambiar este plato</span>
-        <small>Quién come, día y táperes · solo este día</small>
+        <small>Solo este día</small>
       </button>
     </div>
   ) : (
-    <div className="mn-sheet-actions">
+    <div className={`mn-sheet-actions${onShop || onPlan ? " is-row" : ""}`}>
       <button type="button" className="mn-secondary" onClick={editRecipe} disabled={!isOnline}>Editar</button>
       <div className="mn-actions-main">
         {onShop && <button type="button" className="mn-secondary" onClick={() => onShop(recipe, shownServings)} disabled={!isOnline}>A la compra</button>}
@@ -464,6 +475,14 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
             </div>
           </div>
         )}
+        {dishContext?.usedOldVersion && activeId === recipeId && (
+          <div className="mn-banner">
+            <span>Este día se cocinó con una versión anterior de la receta{dishContext.version ? ` (la ${dishContext.version})` : ""}. Abajo ves la receta actual.</span>
+            <div className="mn-export-actions">
+              <button type="button" className="mn-secondary" onClick={() => setPanel("snapshot")}>Ver la receta de ese día</button>
+            </div>
+          </div>
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="mn-secondary" aria-pressed={recipe.favorite} onClick={() => favoriteMutation.mutate(!recipe.favorite)} disabled={!isOnline || favoriteMutation.isPending} style={{ minHeight: 40 }}>
             {recipe.favorite ? <MdStar style={{ color: "#d97706" }} aria-hidden="true" /> : <MdStarBorder aria-hidden="true" />}
@@ -480,19 +499,10 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
         {shareOpen && (
           <div className="mn-share-panel">
             <div className="mn-export-row" role="group" aria-label="Compartir la receta">
-              <button type="button" className="mn-secondary" onClick={copyForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para ChatGPT</button>
+              <button type="button" className="mn-secondary" onClick={copyForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para tu IA</button>
               <button type="button" className="mn-secondary mn-whatsapp" onClick={sendWhatsApp}><FaWhatsapp aria-hidden="true" /> Enviar por WhatsApp</button>
             </div>
             <p className="mn-help">Con las cantidades para {shownServings} {shownServings === 1 ? "ración" : "raciones"}.</p>
-          </div>
-        )}
-        {showTip && (
-          <div className="mn-tip" role="note">
-            <span><strong>Novedad:</strong> en «Más opciones», al final, puedes reemplazar la receta con lo que te dé ChatGPT, ver su historial de cambios y crear variantes.</span>
-            <div className="mn-export-actions">
-              <button type="button" className="mn-secondary" onClick={() => { toolsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); dismissTip(); }}>Ver opciones</button>
-              <button type="button" className="mn-link" onClick={dismissTip}>Entendido</button>
-            </div>
           </div>
         )}
 
@@ -528,12 +538,18 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
           </section>
         )}
         {recipe.notes && <section className="mn-section"><h3>Notas</h3><p className="mn-help" style={{ whiteSpace: "pre-line", fontSize: 14 }}>{recipe.notes}</p></section>}
-        <section className="mn-section" ref={toolsRef}>
+        <section className="mn-section">
           <h3>Más opciones</h3>
+          {showTip && (
+            <div className="mn-tip" role="note">
+              <span><strong>Novedad:</strong> reemplaza con texto, mira el historial o crea variantes.</span>
+              <button type="button" className="mn-link" onClick={dismissTip}>Entendido</button>
+            </div>
+          )}
           <div className="mn-tools">
             <button type="button" className="mn-tool" onClick={() => setPanel("replace")} disabled={!isOnline}>
               <MdSwapHoriz aria-hidden="true" />
-              <span><b>Reemplazar con texto</b><small>Pega la receta cambiada por ChatGPT y se actualiza esta misma, sin duplicarla.</small></span>
+              <span><b>Reemplazar con texto</b><small>Pega lo que te dé tu IA</small></span>
               <MdChevronRight aria-hidden="true" />
             </button>
             <button type="button" className="mn-tool" onClick={() => setPanel("history")}>
@@ -541,14 +557,14 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
               <span>
                 <b>Historial de cambios</b>
                 <small>{versionsInfo?.current
-                  ? `Versión ${versionsInfo.current} · último cambio el ${formatDay(String(versionsInfo.changed_at).slice(0, 10), { day: "numeric", month: "long" })}. Puedes volver a cualquiera.`
-                  : "Cada cambio se guarda aquí y puedes volver atrás."}</small>
+                  ? `Versión ${versionsInfo.current} · ${new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", timeZone: "Europe/Madrid" }).format(new Date(versionsInfo.changed_at))}`
+                  : "Aún sin cambios"}</small>
               </span>
               <MdChevronRight aria-hidden="true" />
             </button>
             <button type="button" className="mn-tool" onClick={() => setPanel("variant")} disabled={!isOnline}>
               <MdCallSplit aria-hidden="true" />
-              <span><b>Crear una variante</b><small>La misma receta con algún cambio, por ejemplo con ñoquis en lugar de patatas.</small></span>
+              <span><b>Crear una variante</b><small>Por ejemplo, con ñoquis</small></span>
               <MdChevronRight aria-hidden="true" />
             </button>
           </div>
@@ -569,7 +585,16 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
     {panel === "replace" && (
       <ReplaceRecipeSheet homeId={homeId} recipe={recipe} isOnline={isOnline} onClose={() => setPanel(null)} onDone={() => setPanel(null)} />
     )}
-    {panel === "history" && <RecipeHistorySheet recipe={recipe} isOnline={isOnline} onClose={() => setPanel(null)} />}
+    {panel === "history" && (
+      <RecipeHistorySheet recipe={recipe} isOnline={isOnline} initialVersionId={historyStart} onClose={() => { setPanel(null); setHistoryStart(null); }} />
+    )}
+    {panel === "snapshot" && dishContext?.dishId && (
+      <DishSnapshotSheet
+        dishId={dishContext.dishId}
+        onClose={() => setPanel(null)}
+        onOpenVersion={(versionId) => { setHistoryStart(versionId); setPanel("history"); }}
+      />
+    )}
     {panel === "variant" && (
       <CreateVariantSheet
         homeId={homeId}

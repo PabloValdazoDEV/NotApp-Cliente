@@ -404,7 +404,7 @@ export default function Hogar() {
 
     try {
       await copyTextToClipboard(buildProductsExportPrompt(dataHogar?.name, products));
-      toast.success("Productos copiados para ChatGPT");
+      toast.success("Productos copiados para tu IA");
     } catch {
       setExportText(buildProductsExportPrompt(dataHogar?.name, products));
       toast.error("Selecciona el texto para copiarlo");
@@ -540,7 +540,7 @@ export default function Hogar() {
           <>
             <div className="ux-house-section-heading"><div><h2>Productos</h2><p>Tu catálogo para preparar la compra.</p></div><ButtonGeneral data-tour="product-create" disabled={!isOnline} onClick={() => { if (requireOnline("Crear productos necesita conexión a internet")) setModalCreateItem(true); }}>＋ Nuevo producto</ButtonGeneral></div>
             <div className="ux-house-product-actions">
-              {(isOwner || isAdmin) && <><ButtonSecondary data-tour="product-import" disabled={!isOnline} onClick={() => { if (requireOnline("Importar productos necesita conexión a internet")) setModalImportItems(true); }}>Importar productos</ButtonSecondary><ButtonSecondary data-tour="product-chatgpt" onClick={onCopyProductsForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para ChatGPT</ButtonSecondary></>}
+              {(isOwner || isAdmin) && <><ButtonSecondary data-tour="product-import" disabled={!isOnline} onClick={() => { if (requireOnline("Importar productos necesita conexión a internet")) setModalImportItems(true); }}>Importar productos</ButtonSecondary><ButtonSecondary data-tour="product-chatgpt" onClick={onCopyProductsForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para tu IA</ButtonSecondary></>}
             </div>
             <div
               className={`ux-house-search flex w-full flex-row items-center gap-2 ${
@@ -658,7 +658,7 @@ export default function Hogar() {
           </>
         )}
 
-        {exportText && <ModalFrame title="Copiar productos" onClose={() => setExportText("")} className="ux-house-export" footer={<ButtonSecondary onClick={() => setExportText("")}>Cerrar</ButtonSecondary>}><p>No se ha podido acceder al portapapeles. Selecciona el texto y cópialo para usarlo en ChatGPT.</p><textarea aria-label="Catálogo para copiar" readOnly value={exportText} onFocus={(event) => event.target.select()} /></ModalFrame>}
+        {exportText && <ModalFrame title="Copiar productos" onClose={() => setExportText("")} className="ux-house-export" footer={<ButtonSecondary onClick={() => setExportText("")}>Cerrar</ButtonSecondary>}><p>No se ha podido acceder al portapapeles. Selecciona el texto y cópialo para usarlo en tu IA.</p><textarea aria-label="Catálogo para copiar" readOnly value={exportText} onFocus={(event) => event.target.select()} /></ModalFrame>}
         {modalCreateList && (
           <ModalList
             onClickClosed={() => {

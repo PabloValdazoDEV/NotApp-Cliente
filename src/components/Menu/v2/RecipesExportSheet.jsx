@@ -8,20 +8,25 @@ import { exportRecipes } from "../../../api/menuV2";
 import { copyTextToClipboard } from "../../../utils/clipboard";
 import { buildMenuPrompt, recipesToImportText } from "./recipeText";
 import { errorMessage } from "./keys";
+import { plural } from "../menuUtils";
 import { Switch } from "./shared";
+import { PreferencesEditor } from "./PreferencesEditor";
+import { RECENT_DAYS, useRecentDishes } from "./recentDishes";
 
 const fileName = (homeName) =>
   `recetas-${String(homeName || "notapp").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "notapp"}.txt`;
 
-export default function RecipesExportSheet({ homeId, mealTypes, householdSize, onClose, onOpenMenuImport }) {
+export default function RecipesExportSheet({ homeId, mealTypes, householdSize, preferences = "", isOnline, onClose, onOpenMenuImport }) {
   const [withNewRecipes, setWithNewRecipes] = useState(true);
   const [fallback, setFallback] = useState(null);
   const query = useQuery({ queryKey: ["menuV2", homeId, "recipesExport"], queryFn: () => exportRecipes(homeId), staleTime: 0 });
   const recipes = useMemo(() => query.data?.recipes || [], [query.data]);
 
+  const recentQuery = useRecentDishes(homeId);
+  const recentDishes = useMemo(() => recentQuery.data?.dishes || [], [recentQuery.data]);
   const menuPrompt = useMemo(
-    () => buildMenuPrompt({ mealTypes, householdSize: Math.max(1, householdSize), withRecipes: withNewRecipes, fullRecipes: recipes }),
-    [mealTypes, householdSize, withNewRecipes, recipes],
+    () => buildMenuPrompt({ mealTypes, householdSize: Math.max(1, householdSize), withRecipes: withNewRecipes, fullRecipes: recipes, preferences, recentDishes }),
+    [mealTypes, householdSize, withNewRecipes, recipes, preferences, recentDishes],
   );
   const recipesText = useMemo(() => recipesToImportText(recipes), [recipes]);
 
@@ -60,26 +65,34 @@ export default function RecipesExportSheet({ homeId, mealTypes, householdSize, o
         {ready && (
           <>
             <section className="mn-export-card">
-              <h3>Que una IA haga el menú de la semana</h3>
-              <p className="mn-help">
-                Copia tus {recipes.length} {recipes.length === 1 ? "receta" : "recetas"} con las instrucciones. Pégalo en ChatGPT (u otra IA),
-                dile qué quieres para la semana y pega su respuesta en <strong>Semana → Importar menú</strong>: se reparte sola en los días.
-              </p>
+              <h3>Menú de la semana con IA</h3>
+              <p className="mn-help">Copia, pega en tu IA e importa su respuesta.</p>
               <div className="mn-stepper-row">
-                <span>Que también proponga platos nuevos<small>Con su receta, para guardarla al importar</small></span>
-                <Switch checked={withNewRecipes} onChange={setWithNewRecipes} label="Que también proponga platos nuevos" />
+                <span>Pedir las recetas de platos nuevos</span>
+                <Switch checked={withNewRecipes} onChange={setWithNewRecipes} label="Pedir las recetas de platos nuevos" />
               </div>
+              <p className="mn-help">
+                Incluye: {[
+                  plural(recipes.length, "receta", "recetas"),
+                  preferences.trim() && "preferencias",
+                  recentDishes.length > 0 && `lo comido en ${RECENT_DAYS} días`,
+                ].filter(Boolean).join(" · ")}
+              </p>
+              <details className="mn-ai-extra">
+                <summary>Preferencias para la IA (sin picante, pescado…)</summary>
+                <PreferencesEditor homeId={homeId} value={preferences} isOnline={isOnline} compact />
+              </details>
               <div className="mn-export-actions">
-                <button type="button" className="mn-primary" onClick={() => copy(menuPrompt, "Copiado. Pégalo en ChatGPT y añade lo que quieres para la semana.")}>
+                <button type="button" className="mn-primary" onClick={() => copy(menuPrompt, "Copiado. Pégalo en tu IA y añade lo que quieres para la semana.")}>
                   <MdContentCopy aria-hidden="true" /> Copiar para la IA
                 </button>
-                {onOpenMenuImport && <button type="button" className="mn-secondary" onClick={onOpenMenuImport}>Ya tengo la respuesta: importar menú</button>}
+                {onOpenMenuImport && <button type="button" className="mn-secondary" onClick={onOpenMenuImport}>Importar respuesta</button>}
               </div>
             </section>
 
             <section className="mn-export-card">
               <h3>Solo las recetas</h3>
-              <p className="mn-help">Todas tus recetas en texto, en el mismo formato que «Importar». Sirve como copia o para pasarlas a otro hogar.</p>
+              <p className="mn-help">Como copia o para pasarlas a otro hogar.</p>
               <div className="mn-export-actions">
                 <button type="button" className="mn-secondary" onClick={() => copy(recipesText, "Recetas copiadas")}><MdContentCopy aria-hidden="true" /> Copiar</button>
                 <button type="button" className="mn-secondary" onClick={download}><MdFileDownload aria-hidden="true" /> Descargar .txt</button>

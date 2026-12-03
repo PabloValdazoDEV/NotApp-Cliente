@@ -167,8 +167,8 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
         id: "list-import-text",
         route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
         target: "list-import-text",
-      title: "Pega una lista o usa ChatGPT",
-      text: "Copia tu catálogo para preparar la lista con ChatGPT. Al pegarla puedes ajustar cantidades, sumar productos y crear los que falten con foto.",
+      title: "Pega una lista o usa tu IA",
+      text: "Copia tu catálogo para preparar la lista con tu IA. Al pegarla puedes ajustar cantidades, sumar productos y crear los que falten con foto.",
       },
     tutorialHomeId && {
       id: "products",
@@ -199,8 +199,8 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       route: `/hogar/${tutorialHomeId}`,
       section: "productos",
       target: "product-chatgpt",
-      title: "Prepara listas con ChatGPT",
-      text: "Copia tu catálogo para preparar una lista con ChatGPT. También puedes copiarlo desde Pegar lista dentro de una lista de compra.",
+      title: "Prepara listas con tu IA",
+      text: "Copia tu catálogo para preparar una lista con tu IA. También puedes copiarlo desde Pegar lista dentro de una lista de compra.",
     },
     tutorialHomeId && {
       id: "product-images",
