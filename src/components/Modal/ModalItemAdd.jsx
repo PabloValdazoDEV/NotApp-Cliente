@@ -2,25 +2,17 @@ import ModalFrame from "./ModalFrame";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import InputGeneral from "../Input/InputGeneral";
-import ButtonGeneral from "../Buttons/ButtonGeneral";
+import SearchField from "../Input/SearchField";
+import { productPlaceholder } from "../../utils/productPlaceholder";
 import Pagination from "../Pagination/Pagination";
 import { addItemToList } from "../../api/list";
 import { filterParamsItems } from "../../api/item";
-import { IoMdClose } from "react-icons/io";
 import ModalItem from "./ModalItem";
 import { getPaginatedRows, getPaginationMeta } from "../../utils/pagination";
 import { ListSkeleton } from "../Skeleton/Skeleton";
-import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
 import { CATEGORY_LABELS } from "../../constants/categories";
-import { FaCamera } from "react-icons/fa6";
-import "../Shopping/ShoppingLook.css";
 import { createMutationId } from "../../utils/offlineShopping";
-import {
-  MdAdd,
-  MdOutlineAddShoppingCart,
-  MdOutlineRemove,
-} from "react-icons/md";
+import { MdAdd, MdOutlineRemove } from "react-icons/md";
 
 export default function ModalItemAdd({
   onClickClosed,
@@ -39,7 +31,8 @@ export default function ModalItemAdd({
     element: "productos",
   });
   const [searchValue, setSearchValue] = useState(initialSearchValue);
-  const [quantities, setQuantities] = useState({});
+  const [selected, setSelected] = useState({});
+  const [adding, setAdding] = useState(false);
   const [modalCreateProduct, setModalCreateProduct] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState([]);
   const mutationIdsRef = useRef(new Map());
@@ -164,140 +157,88 @@ export default function ModalItemAdd({
     });
   };
 
+  const selectedIds = Object.keys(selected);
+  const selectedCount = selectedIds.length;
+  const choose = (item) => setSelected((prev) => {
+    if (prev[item.id]) { const next = { ...prev }; delete next[item.id]; return next; }
+    return { ...prev, [item.id]: 1 };
+  });
+  const changeAmount = (item, amount) => setSelected((prev) => {
+    const next = { ...prev };
+    if (amount <= 0) delete next[item.id]; else next[item.id] = amount;
+    return next;
+  });
+  const addSelected = async () => {
+    if (!navigator.onLine) { toast.error("Añadir productos necesita conexión a internet"); return; }
+    setAdding(true);
+    let added = 0;
+    const failed = {};
+    for (const itemId of selectedIds) {
+      const key = `${list_id}:${itemId}`;
+      if (!mutationIdsRef.current.has(key)) mutationIdsRef.current.set(key, createMutationId());
+      const response = await addItemToList({ list_id, item_id: itemId, quantity: selected[itemId], clientMutationId: mutationIdsRef.current.get(key) }).catch(() => ({ success: false }));
+      if (response?.success === false) failed[itemId] = selected[itemId];
+      else added += 1;
+    }
+    setAdding(false);
+    if (added) {
+      toast.success(added === 1 ? "1 producto añadido a la lista" : `${added} productos añadidos a la lista`);
+      onItemAdded?.();
+    }
+    if (Object.keys(failed).length) {
+      toast.error("Algunos productos no se han podido añadir. Inténtalo de nuevo.");
+      setSelected(failed);
+    } else {
+      onClickClosed?.();
+    }
+  };
+  const busy = adding || mutationAddItem.isPending;
+  const footer = selectedCount > 0 ? (
+    <div className="flex w-full gap-2">
+      <button type="button" className="rd-btn gray" onClick={() => setSelected({})} disabled={busy}>Quitar selección</button>
+      <button type="button" className="rd-btn fill wide" onClick={addSelected} disabled={busy}>{adding ? "Añadiendo…" : `Añadir (${selectedCount})`}</button>
+    </div>
+  ) : canCreateSearchedProduct ? (
+    <button type="button" className="rd-btn tint wide" style={{ width: "100%" }} onClick={() => setModalCreateProduct(true)} disabled={busy}>{searchName ? `Crear «${searchName}» y añadirlo` : "Crear un producto nuevo"}</button>
+  ) : null;
+
   return (
     <>
-      <ModalFrame title="Añadir producto" onClose={onClickClosed} busy={mutationAddItem.isPending} mode="legacy" className="notapp-add-picker">
-        <div className="relative w-full max-w-[640px] flex flex-col bg-white rounded-2xl shadow-2xl max-h-[90vh]">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
-            <h1 className="text-xl font-semibold tracking-tight text-gray-900">
-              Añadir producto
-            </h1>
-            <button
-              type="button"
-              className="p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100 transition-colors"
-              onClick={onClickClosed}
-            >
-              <IoMdClose className="text-2xl" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar sm:px-5">
-            <div className="flex w-full flex-row items-center gap-2">
-              <InputGeneral
-                placeholder="Buscar un producto…"
-                id="nameFindItem"
-                name="nameFindItem"
-                value={searchValue}
-                onChange={(event) => setSearchValue(event.target.value)}
-              />
-              <button
-                type="button"
-                onClick={onSubmitClearParams}
-                aria-label="Limpiar búsqueda"
-                title="Limpiar búsqueda"
-                className="notapp-picker-clear h-12 shrink-0 rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-600 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
-              >
-                Borrar
-              </button>
-            </div>
-
-            <div className="mt-4 flex flex-col gap-3">
-              {isLoading && <ListSkeleton rows={3} />}
-              {items?.success === false && (
-                <p className="text-center">
-                  No se han podido cargar productos.
-                </p>
-              )}
-              {itemRows.length > 0 && availableItems.length === 0 && (
-                <p className="text-center">
-                  Todos los productos encontrados ya están en la lista.
-                </p>
-              )}
-              {itemRows.length === 0 && !isLoading && (
-                <p className="text-center">No hay productos disponibles.</p>
-              )}
+      <ModalFrame title="Añadir a la lista" onClose={onClickClosed} busy={busy} width="760px" className="notapp-add-picker" footer={footer}>
+        <div className="flex flex-col gap-3">
+          <SearchField id="nameFindItem" value={searchValue} onChange={setSearchValue} onClear={onSubmitClearParams} placeholder="Buscar o crear producto" />
+          {isLoading && <ListSkeleton rows={3} />}
+          {items?.success === false && <p className="rd-empty">No se han podido cargar los productos.</p>}
+          {itemRows.length > 0 && availableItems.length === 0 && <p className="rd-empty">Todos los productos encontrados ya están en la lista.</p>}
+          {itemRows.length === 0 && !isLoading && <p className="rd-empty">{searchName ? `No tienes «${searchName}» en el catálogo. Puedes crearlo abajo.` : "Todavía no hay productos en el catálogo."}</p>}
+          {availableItems.length > 0 && (
+            <div className="rd-tiles">
               {availableItems.map((item) => {
-                const quantity = quantities[item.id] || 1;
-                const description = item.description?.trim();
-                const itemImageUrl = item.image
-                  ? `https://res.cloudinary.com/${
-                      import.meta.env.VITE_NAME_CLOUDINARY
-                    }/image/upload/f_auto,q_auto,w_500/${item.image}`
-                  : "";
-                const tags = [
-                  ...(item.categories || []).map((value) => CATEGORY_LABELS[value] || value),
-                  ...(item.supermarket && item.supermarket !== "CUALQUIERA" ? [SUPERMARKET_LABELS[item.supermarket] || item.supermarket] : []),
-                  ...(item.price ? [`${String(item.price).replace(".", ",")} €`] : []),
-                ];
-
+                const amount = selected[item.id] || 0;
+                const imageUrl = item.image ? `https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_400/${item.image}` : "";
+                const placeholder = productPlaceholder(item);
+                const subtitle = item.description?.trim() || (item.categories || []).map((category) => CATEGORY_LABELS[category] || category).join(" · ");
                 return (
-                  <article key={item.id} className="notapp-preparation-row">
-                    <div className="notapp-product-photo is-static">
-                      {itemImageUrl ? <img src={itemImageUrl} alt={`Foto de ${item.name}`} loading="lazy" /> : <FaCamera aria-hidden="true" />}
-                    </div>
-                    <div className="notapp-shopping-product">
-                      <h2>{item.name}</h2>
-                      {description && <p className="notapp-shopping-description">{description}</p>}
-                      {tags.length > 0 && (
-                        <div className="notapp-shopping-tags" aria-label="Etiquetas del producto">
-                          {[...new Set(tags)].map((tag) => <span key={tag}>{tag}</span>)}
-                        </div>
-                      )}
-                    </div>
-                    <div className="notapp-preparation-actions">
-                      <div className="notapp-preparation-quantity" aria-label={`Cantidad de ${item.name}`}>
-                        <button
-                          type="button"
-                          disabled={quantity <= 1 || mutationAddItem.isPending}
-                          aria-label={`Restar una unidad de ${item.name}`}
-                          title="Restar unidad"
-                          onClick={() => setQuantities((prev) => ({ ...prev, [item.id]: Math.max(1, quantity - 1) }))}
-                        >
-                          <MdOutlineRemove />
-                        </button>
-                        <span aria-live="polite">{quantity}</span>
-                        <button
-                          type="button"
-                          disabled={mutationAddItem.isPending}
-                          aria-label={`Sumar una unidad de ${item.name}`}
-                          title="Sumar unidad"
-                          onClick={() => setQuantities((prev) => ({ ...prev, [item.id]: quantity + 1 }))}
-                        >
-                          <MdAdd />
-                        </button>
+                  <article key={item.id} className={`rd-tile ${amount ? "is-selected" : ""}`}>
+                    <button type="button" className="rd-tile-img" style={imageUrl ? undefined : placeholder.style} aria-pressed={Boolean(amount)} aria-label={`${amount ? "Quitar" : "Elegir"} ${item.name}`} onClick={() => choose(item)}>
+                      {imageUrl ? <img src={imageUrl} alt="" loading="lazy" /> : placeholder.letter}
+                    </button>
+                    {amount ? (
+                      <div className="rd-stepper" aria-label={`Cantidad de ${item.name}`}>
+                        <button type="button" aria-label={`Restar una unidad de ${item.name}`} onClick={() => changeAmount(item, amount - 1)}><MdOutlineRemove /></button>
+                        <span aria-live="polite">{amount}</span>
+                        <button type="button" aria-label={`Sumar una unidad de ${item.name}`} onClick={() => changeAmount(item, amount + 1)}><MdAdd /></button>
                       </div>
-                      <button
-                        type="button"
-                        className="ux-add-to-list"
-                        disabled={mutationAddItem.isPending}
-                        onClick={() => mutationAddItem.mutate({ list_id, item_id: item.id, quantity })}
-                      >
-                        <MdOutlineAddShoppingCart aria-hidden="true" />
-                        <span>Añadir</span>
-                      </button>
-                    </div>
+                    ) : (
+                      <button type="button" className="rd-add-btn" aria-label={`Elegir ${item.name}`} onClick={() => choose(item)}><MdAdd aria-hidden="true" /></button>
+                    )}
+                    <div className="rd-tile-meta"><b>{item.name}</b><small>{subtitle || " "}</small></div>
                   </article>
                 );
               })}
-              <Pagination
-                elementParams={itemParams}
-                setElementParams={setItemParams}
-                dataParamsMutate={items}
-              />
-            </div>
-          </div>
-          {canCreateSearchedProduct && (
-            <div className="sticky bottom-0 border-t border-gray-100 bg-white px-5 py-3">
-              <ButtonGeneral
-                className="w-full"
-                onClick={() => setModalCreateProduct(true)}
-              >
-                {searchName
-                  ? `Crear "${searchName}" y añadirlo`
-                  : "Crear y añadir"}
-              </ButtonGeneral>
             </div>
           )}
+          <Pagination elementParams={itemParams} setElementParams={setItemParams} dataParamsMutate={items} />
         </div>
       </ModalFrame>
       {modalCreateProduct && (

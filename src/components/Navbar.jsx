@@ -1,13 +1,10 @@
-import { Link, useLocation, useNavigate } from "react-router";
-import { useAtomValue, useSetAtom } from "jotai";
-import { FiHome, FiMail, FiUser, FiLogOut, FiList, FiPackage, FiCalendar } from "react-icons/fi";
-import { tryLogout } from "../api/auth";
-import { fetchUser, user } from "../store/userAtom";
+import { Link, useLocation } from "react-router";
+import { useAtomValue } from "jotai";
+import { FiHome, FiUser, FiList, FiPackage, FiCalendar } from "react-icons/fi";
+import { user } from "../store/userAtom";
 
 export default function Navbar() {
-  const navigate = useNavigate();
   const location = useLocation();
-  const refreshUser = useSetAtom(fetchUser);
   const currentUser = useAtomValue(user);
   const invitationsCount = currentUser?.invitations?.length || 0;
   const isHome = location.pathname === "/" || location.pathname === "/home" || location.pathname.startsWith("/hogar");
@@ -23,19 +20,14 @@ export default function Navbar() {
   const homeLinks = homeId ? [
     { to: "/home", text: "Hogares", icon: <FiHome aria-hidden="true" />, active: false, count: invitationsCount },
     { to: `/hogar/${homeId}?element=lista`, text: "Listas", tour: "hogar-lists-tab", icon: <FiList aria-hidden="true" />, active: isListPage || section === "lista" },
-    { to: `/hogar/${homeId}?element=productos`, text: "Productos", icon: <FiPackage aria-hidden="true" />, active: !isListPage && section === "productos" },
+    { to: `/hogar/${homeId}?element=productos`, text: "Productos", tour: "hogar-products-tab", icon: <FiPackage aria-hidden="true" />, active: !isListPage && section === "productos" },
     { to: `/hogar/${homeId}?element=menu`, text: "Menú", tour: "hogar-menu-tab", icon: <FiCalendar aria-hidden="true" />, active: !isListPage && section === "menu" },
   ] : [];
   const links = [
-    { to: "/home", text: "Hogares", icon: <FiHome aria-hidden="true" />, active: isHome },
-    { to: "/invitations", text: "Invitaciones", icon: <FiMail aria-hidden="true" />, active: location.pathname === "/invitations", count: invitationsCount },
+    // Las invitaciones se aceptan desde Hogares y Perfil: ya no tienen pestaña propia.
+    { to: "/home", text: "Hogares", icon: <FiHome aria-hidden="true" />, active: isHome || location.pathname === "/invitations", count: invitationsCount },
     { to: "/profile", text: "Perfil", icon: <FiUser aria-hidden="true" />, active: location.pathname === "/profile", tour: "profile-link" },
   ];
-  const logout = async () => {
-    await tryLogout(currentUser?.id);
-    await refreshUser();
-    navigate("/login", { replace: true });
-  };
   return (
     <header className="ux-navbar">
       <a className="ux-skip-link" href="#main-content">Ir al contenido</a>
@@ -63,7 +55,6 @@ export default function Navbar() {
           <Link to="/profile" className="ux-avatar-link" aria-label="Mi perfil">
             {avatar ? <img src={avatar} alt="" /> : <span>{(currentUser?.name || currentUser?.email || "N").slice(0, 1).toUpperCase()}</span>}
           </Link>
-          <button type="button" onClick={logout} className="ux-icon-button ux-signout" aria-label="Cerrar sesión" title="Cerrar sesión"><FiLogOut aria-hidden="true" /></button>
         </div>
       </div>
     </header>

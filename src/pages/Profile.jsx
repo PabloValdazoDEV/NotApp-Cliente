@@ -8,7 +8,7 @@ import {
   getProfile,
   releasePremiumHome,
 } from "../api/profile";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import { useEffect, useState } from "react";
 import CardInvitation from "../components/Cards/CardInvitation";
@@ -133,22 +133,23 @@ export default function Profile() {
 
   return (
     <>
-      <main className="notapp-profile-page">
-        <header className="notapp-profile-heading">
-          <div><h1>Mi perfil</h1><p>Tu cuenta, tus hogares y las invitaciones que recibes.</p></div>
-          <ButtonGeneral type="button" onClick={() => setModalEdit(true)}>Editar perfil</ButtonGeneral>
-        </header>
-        <section className="notapp-profile-hero">
-          <img src={data.user.image ? `https://res.cloudinary.com/${CLOUDINARY_NAME}/image/upload/f_auto,q_auto,w_200/${data.user.image}` : "/Avatar.png"} alt={`Foto de ${data.user.name}`} />
-          <div><h2>{data.user.name}</h2><p>{data.user.email}</p><span className="notapp-account-plan-badge">{premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Free"}</span></div>
+      <main className="notapp-profile-page rd-page">
+        <div className="rd-topbar" />
+        <h1 className="rd-large">Perfil</h1>
+        <section className="rd-profile-card" aria-label="Tu cuenta">
+          <img src={data.user.image ? `https://res.cloudinary.com/${CLOUDINARY_NAME}/image/upload/f_auto,q_auto,w_200/${data.user.image}` : "/Avatar.png"} alt="" />
+          <span className="rd-row-text"><b>{data.user.name}</b><small>{data.user.email}</small></span>
+          <button type="button" className="rd-btn tint" style={{ minHeight: 36, padding: "0 14px" }} onClick={() => setModalEdit(true)}>Editar</button>
         </section>
-        <div className="notapp-profile-grid">
-          <section className="notapp-profile-personal">
-            <h2>Datos personales</h2>
-            <dl><div><dt>Nombre</dt><dd>{data.user.name}</dd></div><div><dt>Correo electrónico</dt><dd>{data.user.email}</dd></div></dl>
-            <p>Puedes cambiar tus datos y tu foto en Editar perfil.</p>
+        {!canManagePremium && (
+          <section className="rd-plan-card" aria-label="Tu plan">
+            <small>Tu plan</small>
+            <b>{premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Gratuito"}</b>
+            <p>Con Premium, cada hogar admite más miembros, más recetas y más fotos de productos.</p>
           </section>
-      <section className="notapp-profile-plan">
+        )}
+        <div className="notapp-profile-grid">
+      {canManagePremium && <section className="notapp-profile-plan">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold text-gray-950">Plan</h2>
@@ -281,7 +282,7 @@ export default function Profile() {
             })}
           </div>
         )}
-      </section>
+      </section>}
         </div>
         <section className="notapp-profile-invitations" id="invitaciones">
           <header><div><h2 id="invitations">Invitaciones</h2><p>Únete a los hogares que comparten contigo.</p></div><span>{data.user.invitations?.length || 0}</span></header>
@@ -293,6 +294,8 @@ export default function Profile() {
           <div><h2>¿Quieres repasar cómo funciona?</h2><p>Vuelve al tutorial y practica en su hogar de prueba.</p></div>
           <ButtonSecondary type="button" onClick={() => { localStorage.setItem(ONBOARDING_REPLAY_KEY, "true"); window.dispatchEvent(new Event("notapp:onboarding:replay")); navigate("/home"); }}>Ver tutorial</ButtonSecondary>
         </section>
+        <nav className="rd-links" aria-label="Información legal"><Link to="/privacidad">Privacidad</Link><Link to="/cookies">Cookies</Link></nav>
+        <button type="button" className="rd-btn danger" style={{ width: "100%" }} onClick={async () => { await tryLogout(userContext?.id); await refetchUser(); navigate("/login", { replace: true }); }}>Cerrar sesión</button>
         <section className="notapp-profile-danger">
           <div><h2>Eliminar cuenta</h2><p>Borra tu perfil y tus datos personales. Los hogares compartidos se quedan con otro propietario; los hogares donde estás solo se eliminan. Te enviaremos un correo de confirmación.</p></div>
           <ButtonSecondary type="button" onClick={() => setModalDeleteAccount(true)}>Eliminar cuenta</ButtonSecondary>

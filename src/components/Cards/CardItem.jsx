@@ -1,112 +1,29 @@
-import PillGenerical from "../Pill/PillGenerical";
-import { BiCartDownload } from "react-icons/bi";
-import { MdOutlineEdit } from "react-icons/md";
+import { FiChevronRight } from "react-icons/fi";
+import { FaCamera } from "react-icons/fa6";
+import { CATEGORY_LABELS } from "../../constants/categories";
 import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
-import { FaCamera, FaExpand } from "react-icons/fa6";
 
-export default function CardItem({ data, active, editClick, onImageClick }) {
-  const isProductView = active?.productos;
-  const categories = data.categories || [];
-  const hasExtraInfo =
-    Boolean(data.price) ||
-    (data.supermarket && data.supermarket !== "CUALQUIERA") ||
-    categories.length > 0;
-  const description = data.description?.trim();
-  const productImageUrl = data.image
-    ? `https://res.cloudinary.com/${
-        import.meta.env.VITE_NAME_CLOUDINARY
-      }/image/upload/f_auto,q_auto,w_500/${data.image}`
+// Fila del catálogo de productos: la foto abre su edición y el resto de la fila abre la ficha.
+export default function CardItem({ data, editClick, onImageClick }) {
+  const imageUrl = data.image
+    ? `https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${data.image}`
     : "";
+  const details = [
+    data.description?.trim(),
+    ...(data.categories || []).map((category) => CATEGORY_LABELS[category] || category),
+    data.supermarket && data.supermarket !== "CUALQUIERA" ? SUPERMARKET_LABELS[data.supermarket] || data.supermarket : null,
+    data.price ? `${String(data.price).replace(".", ",")} €` : null,
+  ].filter(Boolean);
 
   return (
-    <article className="flex w-full gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md sm:items-center sm:p-4">
-      {data.image && (
-        <button
-          type="button"
-          onClick={onImageClick}
-          className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-28 sm:w-28"
-          title="Editar imagen"
-          aria-label="Editar imagen del producto"
-        >
-          <img
-            src={productImageUrl}
-            alt={data.name}
-            className="h-full w-full object-cover"
-          />
-          <span className="absolute inset-0 hidden items-center justify-center bg-black/30 text-white group-hover:flex">
-            <FaExpand />
-          </span>
-        </button>
-      )}
-
-      {!data.image && isProductView && (
-        <button
-          type="button"
-          onClick={onImageClick}
-          className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-[#dce5f0] bg-[#f0f4f9] text-[#536b90] hover:border-(--color-primary) hover:text-(--color-primary) sm:h-28 sm:w-28"
-          title="Añadir imagen"
-          aria-label="Añadir imagen del producto"
-        >
-          <FaCamera className="text-2xl" />
-        </button>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h2 className="break-words text-lg font-bold leading-tight text-gray-950">
-              {data.name}
-            </h2>
-            {description && (
-              <p className="mt-1 break-words text-sm leading-snug text-gray-600">
-                {description}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (isProductView) {
-                editClick();
-              }
-            }}
-            className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[color:var(--color-primary)] px-3 text-sm font-bold text-white shadow-sm hover:bg-blue-600 hover:scale-105 sm:w-28"
-            aria-label={isProductView ? "Editar producto" : "Añadir producto"}
-            title={isProductView ? "Editar producto" : "Añadir producto"}
-          >
-            {isProductView ? (
-              <>
-                <MdOutlineEdit className="text-xl" />
-                <span>Editar</span>
-              </>
-            ) : (
-              <>
-                <BiCartDownload className="text-xl" />
-                <span>Añadir</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {hasExtraInfo && (
-          <div className="flex min-w-0 flex-wrap gap-2">
-            {data.price && (
-              <PillGenerical category={`${data.price?.replace(".", ",")}€`} />
-            )}
-            {data.supermarket && data.supermarket !== "CUALQUIERA" && (
-              <PillGenerical
-                category={
-                  SUPERMARKET_LABELS[data.supermarket] || data.supermarket
-                }
-              />
-            )}
-            {categories.map((category, index) => {
-              return <PillGenerical key={index} category={category} />;
-            })}
-          </div>
-        )}
-      </div>
-    </article>
+    <div className="rd-product-row">
+      <button type="button" className="rd-pic" onClick={onImageClick} aria-label={imageUrl ? `Cambiar la foto de ${data.name}` : `Añadir foto a ${data.name}`}>
+        {imageUrl ? <img src={imageUrl} alt="" loading="lazy" /> : <FaCamera aria-hidden="true" style={{ fontSize: 18, color: "#8a9ab0" }} />}
+      </button>
+      <button type="button" className="rd-row" onClick={editClick} aria-label={`Editar ${data.name}`}>
+        <span className="rd-row-text"><b>{data.name}</b>{details.length > 0 && <small>{details.join(" · ")}</small>}</span>
+        <FiChevronRight className="rd-chev" aria-hidden="true" />
+      </button>
+    </div>
   );
 }

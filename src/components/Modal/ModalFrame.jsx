@@ -100,6 +100,67 @@ export default function ModalFrame({
     };
   }, []);
 
+  // En el móvil la ventana es una hoja: se cierra arrastrándola hacia abajo,
+  // desde arriba o desde el contenido cuando ya está arriba del todo.
+  useEffect(() => {
+    const layer = layerRef.current;
+    const panel = layer?.querySelector(".notapp-modal-panel");
+    if (!panel) return undefined;
+    const media = window.matchMedia("(max-width: 640px)");
+    let drag = null;
+    const reset = () => {
+      panel.style.transition = "transform .25s cubic-bezier(.2, .8, .2, 1)";
+      panel.style.transform = "";
+      layer.style.backgroundColor = "";
+      drag = null;
+    };
+    const onStart = (event) => {
+      if (!media.matches || event.touches.length !== 1 || optionsRef.current.busy || !optionsRef.current.onClose) return;
+      if (event.target.closest("input, textarea, select, [contenteditable='true'], .rd-swipe, .rd-chips")) return;
+      const body = event.target.closest(".notapp-modal-body");
+      if (body && body.scrollTop > 0) return;
+      drag = { y: event.touches[0].clientY, x: event.touches[0].clientX, time: Date.now(), body, moving: false, dy: 0 };
+    };
+    const onMove = (event) => {
+      if (!drag) return;
+      const dy = event.touches[0].clientY - drag.y;
+      const dx = event.touches[0].clientX - drag.x;
+      if (!drag.moving) {
+        if (dy < -4 || Math.abs(dx) > Math.max(10, Math.abs(dy))) { drag = null; return; }
+        if (dy < 8) return;
+        if (drag.body && drag.body.scrollTop > 0) { drag = null; return; }
+        drag.moving = true;
+        panel.style.transition = "none";
+      }
+      event.preventDefault();
+      drag.dy = Math.max(0, dy);
+      panel.style.transform = `translateY(${drag.dy}px)`;
+      const fade = Math.max(0, 1 - drag.dy / (panel.offsetHeight || 1));
+      layer.style.backgroundColor = `rgba(23, 35, 60, ${(0.42 * fade).toFixed(3)})`;
+    };
+    const onEnd = () => {
+      if (!drag?.moving) { drag = null; return; }
+      const speed = drag.dy / Math.max(1, Date.now() - drag.time);
+      if (drag.dy > Math.min(150, panel.offsetHeight * 0.3) || (speed > 0.5 && drag.dy > 40)) {
+        panel.style.transition = "transform .22s ease-in";
+        panel.style.transform = "translateY(105%)";
+        layer.style.backgroundColor = "rgba(23, 35, 60, 0)";
+        drag = null;
+        window.setTimeout(() => optionsRef.current.onClose?.(), 200);
+      } else reset();
+    };
+    panel.addEventListener("touchstart", onStart, { passive: true });
+    panel.addEventListener("touchmove", onMove, { passive: false });
+    panel.addEventListener("touchend", onEnd);
+    panel.addEventListener("touchcancel", reset);
+    return () => {
+      panel.removeEventListener("touchstart", onStart);
+      panel.removeEventListener("touchmove", onMove);
+      panel.removeEventListener("touchend", onEnd);
+      panel.removeEventListener("touchcancel", reset);
+    };
+  }, []);
+
   return createPortal(
     <div
       ref={layerRef}
@@ -118,7 +179,6 @@ export default function ModalFrame({
         <div className="notapp-modal-panel" style={width ? { maxWidth: width } : undefined}>
           <header className="notapp-modal-header">
             <div>
-              <span className="notapp-modal-eyebrow">NOTAPP</span>
               <h2 id={titleId}>{title}</h2>
             </div>
             <button type="button" className="notapp-modal-close" onClick={onClose} disabled={busy} aria-label="Cerrar ventana">

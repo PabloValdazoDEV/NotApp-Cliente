@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Link } from "react-router";
 import { FaRegStar, FaStar } from "react-icons/fa";
-import { FaUserGroup } from "react-icons/fa6";
-import { MdAddHome, MdDragIndicator, MdOutlineHome } from "react-icons/md";
-import { IoMdArrowForward } from "react-icons/io";
+import { MdDragIndicator, MdOutlineHome } from "react-icons/md";
+import { FiChevronRight, FiPlus } from "react-icons/fi";
+import CardInvitation from "../components/Cards/CardInvitation";
 import toast from "react-hot-toast";
 import { addHomeFavorite, getAllHomesUser, removeHomeFavorite } from "../api/home";
 import { user } from "../store/userAtom";
@@ -25,6 +25,7 @@ export default function Home() {
   const [draggingId, setDraggingId] = useState(null);
   const [dropTargetId, setDropTargetId] = useState(null);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
+  const [editing, setEditing] = useState(false);
   const drag = useRef(null);
   const dragTimer = useRef(null);
   const queryKey = ["homes", userValue?.id];
@@ -159,39 +160,41 @@ export default function Home() {
 
   if (isLoading) return <PageSkeleton />;
 
+  const invitations = [...(userValue?.invitations || [])].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
+  const favorites = sortedHomes.filter((home) => home.is_favorite);
+  const others = sortedHomes.filter((home) => !home.is_favorite);
+  const renderHome = (home, index) => {
+    const isFavorite = Boolean(home.is_favorite);
+    const role = home.members?.find((member) => member.user_id === userValue.id)?.role || "MEMBER";
+    const premium = home.effective_plan && home.effective_plan !== "FREE";
+    const members = home.members?.length || 0;
+    return (
+      <div key={home.id} data-order-home={home.id} data-tour={index === 0 ? "home-card" : undefined} className={`rd-home-row ${draggingId === home.id ? "is-dragging" : ""} ${dropTargetId === home.id ? "is-drop-target" : ""}`}>
+        <Link to={`/hogar/${home.id}`} className="rd-row" aria-label={`Entrar en ${home.name}`}>
+          <span className="rd-home-pic">{home.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${home.image}`} alt="" loading="lazy" /> : <MdOutlineHome aria-hidden="true" />}</span>
+          <span className="rd-row-text"><b>{home.name}</b><small>{members} {members === 1 ? "miembro" : "miembros"} · {role === "OWNER" ? "Propietario" : role === "ADMIN" ? "Admin" : "Miembro"}{premium ? <> · <span className="rd-plan">Premium</span></> : null}</small></span>
+        </Link>
+        <button className="rd-star" type="button" aria-label={`${isFavorite ? "Quitar de" : "Añadir a"} favoritos: ${home.name}`} aria-pressed={isFavorite} disabled={favoriteMutation.isPending || !isOnline} onClick={() => favoriteMutation.mutate({ homeId: home.id, isFavorite })}>{isFavorite ? <FaStar /> : <FaRegStar />}</button>
+        {editing ? (
+          <button type="button" className="rd-grip" aria-label={`Ordenar ${home.name}. Usa las flechas arriba y abajo.`} title="Mantén pulsado y arrastra" onKeyDown={(event) => moveWithKeyboard(event, home)} onPointerDown={(event) => startPointerDrag(event, home)} onPointerMove={movePointerDrag} onPointerUp={finishPointerDrag} onPointerCancel={clearDrag}><MdDragIndicator aria-hidden="true" /></button>
+        ) : <FiChevronRight className="rd-chev" aria-hidden="true" style={{ marginRight: 12 }} />}
+      </div>
+    );
+  };
+
   return (
-    <section className="ux-homes" aria-labelledby="homes-title">
-      <div className="ux-homes-heading">
-        <div><h1 id="homes-title">Mis hogares</h1><p>Tu compra y tu menú, en cada hogar.</p></div>
-        <button className="ux-home-primary" data-tour="home-create" onClick={openCreateHome} disabled={!isOnline} title={isOnline ? "Crear hogar" : "Crear hogares necesita conexión a internet"}><span aria-hidden="true">＋</span> Crear hogar</button>
+    <section className="rd-page" aria-labelledby="homes-title">
+      <div className="rd-topbar">
+        <button type="button" className="rd-text-btn" onClick={() => setEditing((value) => !value)} disabled={sortedHomes.length < 2}>{editing ? "Listo" : "Editar"}</button>
+        <button type="button" className="rd-icon-btn" data-tour="home-create" onClick={openCreateHome} disabled={!isOnline} aria-label="Crear hogar" title={isOnline ? "Crear hogar" : "Crear hogares necesita conexión a internet"}><FiPlus aria-hidden="true" /></button>
       </div>
-      {(error || data?.success === false) && <div className="ux-homes-error"><p>No se han podido cargar los hogares. {data?.message || "Inténtalo de nuevo."}</p><button className="ux-home-secondary" onClick={() => refetch()}>Reintentar</button></div>}
-      {!sortedHomes.length && !error && data?.success !== false && <p className="ux-homes-empty">Crea tu primer hogar para empezar a organizar la compra.</p>}
-      <div className="ux-homes-grid">
-        {sortedHomes.map((home, index) => {
-          const isFavorite = Boolean(home.is_favorite);
-          const role = home.members?.find((member) => member.user_id === userValue.id)?.role || "MEMBER";
-          const premium = home.effective_plan && home.effective_plan !== "FREE";
-          const homeUrl = `/hogar/${home.id}`;
-          return (
-            <article key={home.id} data-order-home={home.id} data-tour={index === 0 ? "home-card" : undefined} className={`ux-home-card ${draggingId === home.id ? "is-dragging" : ""} ${dropTargetId === home.id ? "is-drop-target" : ""}`}>
-              <div className="ux-home-photo">
-                <Link to={homeUrl} aria-label={`Entrar en ${home.name}`} tabIndex={-1}>{home.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_700/${home.image}`} alt={`Foto de ${home.name}`} loading="lazy" /> : <div className="ux-home-photo-empty"><MdOutlineHome aria-hidden="true" /></div>}</Link>
-                <button className="ux-home-star" type="button" aria-label={`${isFavorite ? "Quitar de" : "Añadir a"} favoritos: ${home.name}`} aria-pressed={isFavorite} disabled={favoriteMutation.isPending || !isOnline} onClick={() => favoriteMutation.mutate({ homeId: home.id, isFavorite })}>{isFavorite ? <FaStar /> : <FaRegStar />}</button>
-                <button type="button" className="ux-home-grip" aria-label={`Ordenar ${home.name}. Usa las flechas arriba y abajo.`} title="Mantén pulsado y arrastra" onKeyDown={(event) => moveWithKeyboard(event, home)} onPointerDown={(event) => startPointerDrag(event, home)} onPointerMove={movePointerDrag} onPointerUp={finishPointerDrag} onPointerCancel={clearDrag}><MdDragIndicator aria-hidden="true" /></button>
-                <span className="ux-home-role">{role === "OWNER" ? "Propietario" : role === "ADMIN" ? "Admin" : "Miembro"}</span>
-              </div>
-              <div className="ux-home-body">
-                <div className="ux-home-title"><h2><Link to={homeUrl}>{home.name}</Link></h2><span className={`ux-home-plan ${premium ? "is-premium" : ""}`}>{premium ? "Premium" : "Gratuito"}</span></div>
-                <p className="ux-home-members"><FaUserGroup aria-hidden="true" /> {home.members?.length || 0} {home.members?.length === 1 ? "miembro" : "miembros"}</p>
-                <div className="ux-home-footer"><span>Tu espacio compartido</span><Link to={homeUrl} className="ux-home-primary">Entrar <IoMdArrowForward aria-hidden="true" /></Link></div>
-              </div>
-            </article>
-          );
-        })}
-        <button type="button" className="ux-home-create-card" onClick={openCreateHome} disabled={!isOnline} title={isOnline ? "Crear otro hogar" : "Crear hogares necesita conexión a internet"}><MdAddHome aria-hidden="true" /><span>Crear otro hogar</span></button>
-      </div>
-      {sortedHomes.length > 1 && <p className="ux-homes-hint">Mantén pulsados los seis puntos para ordenar. Los favoritos siempre quedan arriba.</p>}
+      <h1 className="rd-large" id="homes-title">Hogares</h1>
+      {invitations.length > 0 && <div className="rd-invites" aria-label="Invitaciones pendientes">{invitations.map((invitation) => <CardInvitation key={invitation.id} data={invitation} />)}</div>}
+      {(error || data?.success === false) && <div className="rd-empty"><p>No se han podido cargar los hogares. {data?.message || "Inténtalo de nuevo."}</p><button type="button" className="rd-btn tint" onClick={() => refetch()}>Reintentar</button></div>}
+      {!sortedHomes.length && !error && data?.success !== false && <div className="rd-empty"><p>Crea tu primer hogar para empezar a organizar la compra.</p><button type="button" className="rd-btn fill" onClick={openCreateHome} disabled={!isOnline}><FiPlus aria-hidden="true" /> Crear hogar</button></div>}
+      {favorites.length > 0 && <><h2 className="rd-group-title">Favoritos</h2><div className="rd-group" style={{ "--rd-indent": "80px" }}>{favorites.map(renderHome)}</div></>}
+      {others.length > 0 && <><h2 className="rd-group-title">{favorites.length ? "Otros hogares" : "Tus hogares"}</h2><div className="rd-group" style={{ "--rd-indent": "80px" }}>{others.map((home, index) => renderHome(home, favorites.length + index))}</div></>}
+      {editing && <p className="rd-hint">Mantén pulsados los puntos y arrastra para ordenar. Los favoritos siempre van arriba.</p>}
       <p className="ux-homes-status" role="status" aria-live="polite">{sortAnnouncement}</p>
       {showCreateHome && <ModalCreateHogar isOnline={isOnline} clickClose={() => setShowCreateHome(false)} />}
     </section>

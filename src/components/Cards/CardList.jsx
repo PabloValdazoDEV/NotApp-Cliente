@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { MdOutlineShoppingCartCheckout, MdEditNote, MdCheckCircle } from "react-icons/md";
+import { MdOutlineShoppingCartCheckout } from "react-icons/md";
+import { FiCheck, FiChevronRight } from "react-icons/fi";
 import CarryMissingDialog from "../Shopping/CarryMissingDialog";
 import { getShoppingSummary, isShoppingComplete } from "../../utils/shoppingCompletion";
 import useOnlineStatus from "../../hooks/useOnlineStatus";
@@ -10,11 +11,11 @@ import toast from "react-hot-toast";
 import { user } from "../../store/userAtom";
 import { undoCarryMissingItems } from "../../api/shoppingCompletion";
 import { finishList } from "../../api/list";
-import { createMutationId } from "../../utils/offlineShopping";
+import { createMutationId, getItemStatus, ITEM_STATUSES } from "../../utils/offlineShopping";
 import { writeOfflineCache } from "../../utils/offlineStorage";
 import "./CardList.css";
 
-export default function CardList({ data, onListCreated }) {
+export default function CardList({ data, onListCreated, compact = false }) {
   const isOnline = useOnlineStatus();
   const queryClient = useQueryClient();
   const currentUser = useAtomValue(user);
@@ -44,8 +45,8 @@ export default function CardList({ data, onListCreated }) {
     }}>Deshacer</button></span>, { duration: 6000 });
   };
   const createdAt = new Date(data.createdAt);
-  const date = Number.isNaN(createdAt.getTime()) ? "" : new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric" }).format(createdAt);
-  const percent = (quantity) => summary.total ? quantity / summary.total * 100 : 0;
+  const daysAgo = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(createdAt).setHours(0, 0, 0, 0)) / 86400000);
+  const date = Number.isNaN(createdAt.getTime()) ? "" : daysAgo === 0 ? "Hoy" : daysAgo === 1 ? "Ayer" : new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).format(createdAt).replace(".", "");
   const onCarried = (response) => {
     const receipt = response.carry || { target_list_id: response.list?.id };
     setCopied(true);
@@ -67,30 +68,53 @@ export default function CardList({ data, onListCreated }) {
     }}>Deshacer</button>}</span>, { duration: 8000 });
   };
 
+  // Contadores en productos, igual que dentro de la compra.
+  const counts = items.reduce((total, item) => {
+    const status = getItemStatus(item);
+    if (status === ITEM_STATUSES.FOUND) total.found += 1;
+    else if (status === ITEM_STATUSES.NOT_FOUND) total.missing += 1;
+    else total.pending += 1;
+    return total;
+  }, { found: 0, pending: 0, missing: 0 });
+  const productPercent = (value) => items.length ? value / items.length * 100 : 0;
+  const doUrl = `/hogar/${data.home_id}/${data.id}/do`;
+  const addUrl = `/hogar/${data.home_id}/${data.id}/add`;
+  const dialog = showCarryDialog && <CarryMissingDialog hogar_id={data.home_id} list_id={data.id} items={items} sourceTitle={data.title} onClose={() => setShowCarryDialog(false)} onCarried={onCarried} />;
+
+  if (compact) {
+    return (
+      <Link to={doUrl} className="rd-row">
+        <span className="rd-done-check"><FiCheck aria-hidden="true" /></span>
+        <span className="rd-row-text"><b>{data.title}</b><small>Compra finalizada · {items.length} {items.length === 1 ? "producto" : "productos"}{hasCopy && summary.missing > 0 ? " · lo que faltaba está en otra lista" : closed && summary.missing > 0 ? " · cerrada sin lo que faltaba" : ""}</small></span>
+        <FiChevronRight className="rd-chev" aria-hidden="true" />
+      </Link>
+    );
+  }
+
   return (
-    <article className="ux-list-card">
-      <div className="ux-list-card-heading"><div><h3>{data.title}</h3>{date && <p className="ux-list-card-date">Creada el {date}</p>}</div><span className={`ux-list-card-badge ${isComplete ? "is-done" : ""}`}>{isComplete ? "Finalizada" : summary.total ? "En curso" : "Vacía"}</span></div>
-      <div className="ux-list-card-progress" role="img" aria-label={`${summary.purchased} unidades compradas, ${summary.pending} pendientes y ${summary.missing} no compradas, de ${summary.total}`}>
-        <span className="is-purchased" style={{ width: `${percent(summary.purchased)}%` }} /><span className="is-pending" style={{ width: `${percent(summary.pending)}%` }} /><span className="is-missing" style={{ width: `${percent(summary.missing)}%` }} />
-      </div>
-      {summary.total ? <div className="ux-list-card-summary"><span>{summary.purchased} {summary.purchased === 1 ? "comprada" : "compradas"}</span><span>{summary.pending} {summary.pending === 1 ? "pendiente" : "pendientes"}</span><span>{summary.missing} {summary.missing === 1 ? "no comprada" : "no compradas"}</span></div> : <p className="ux-list-card-empty">Añade productos para preparar la compra.</p>}
-      {!isComplete ? (
-        <div className="ux-list-card-actions" data-tour="list-card-actions"><Link data-tour="list-card-do" to={`/hogar/${data.home_id}/${data.id}/do`} className="ux-list-card-primary"><MdOutlineShoppingCartCheckout aria-hidden="true" /> Comprar</Link><Link data-tour="list-card-edit" to={`/hogar/${data.home_id}/${data.id}/add`} className="ux-list-card-secondary"><MdEditNote aria-hidden="true" /> Preparar</Link></div>
-      ) : needsDecision ? (
-        <div className="ux-list-card-decision" role="group" aria-label="Qué hacer con lo que no se ha comprado">
+    <article className="rd-list-card">
+      <Link to={isComplete ? doUrl : addUrl} className="rd-list-head"><b>{data.title}</b>{date && <small>{date}</small>}</Link>
+      {items.length > 0 ? <>
+        <div className="rd-progress" role="img" aria-label={`${counts.found} en la cesta, ${counts.pending} pendientes y ${counts.missing} no encontrados, de ${items.length} productos`}>
+          <span className="is-purchased" style={{ width: `${productPercent(counts.found)}%` }} /><span className="is-pending" style={{ width: `${productPercent(counts.pending)}%` }} /><span className="is-missing" style={{ width: `${productPercent(counts.missing)}%` }} />
+        </div>
+        <p className="rd-list-meta">{counts.found} en la cesta · {counts.pending} {counts.pending === 1 ? "pendiente" : "pendientes"}{counts.missing ? ` · ${counts.missing} no ${counts.missing === 1 ? "encontrado" : "encontrados"}` : ""}</p>
+      </> : <p className="rd-list-meta">Añade productos para preparar la compra.</p>}
+      {needsDecision ? (
+        <div className="rd-list-decision" role="group" aria-label="Qué hacer con lo que no se ha comprado">
           <p>{summary.missing === 1 ? "Falta 1 unidad por comprar." : `Faltan ${summary.missing} unidades por comprar.`}</p>
-          <div className="ux-list-card-actions">
-            <button type="button" className="ux-list-card-primary" disabled={!isOnline || closing} title={isOnline ? undefined : "Necesita conexión"} onClick={() => setShowCarryDialog(true)}>Continuar con otra compra</button>
-            <button type="button" className="ux-list-card-secondary" disabled={!isOnline || closing} onClick={closeList}>Cancelar</button>
+          <div className="rd-list-actions">
+            <button type="button" className="rd-btn fill wide" disabled={!isOnline || closing} title={isOnline ? undefined : "Necesita conexión"} onClick={() => setShowCarryDialog(true)}>Continuar con otra compra</button>
+            <button type="button" className="rd-btn gray" disabled={!isOnline || closing} onClick={closeList}>Cancelar</button>
           </div>
         </div>
       ) : (
-        <div className="ux-list-card-finished">
-          <span><MdCheckCircle aria-hidden="true" /> Compra finalizada{hasCopy && summary.missing > 0 ? " · lo que faltaba está en otra lista" : ""}</span>
-          <Link to={`/hogar/${data.home_id}/${data.id}/do`}>Ver</Link>
+        <div className="rd-list-actions" data-tour="list-card-actions">
+          <Link data-tour="list-card-do" to={doUrl} className="rd-btn fill wide"><MdOutlineShoppingCartCheckout aria-hidden="true" /> Comprar</Link>
+          <Link data-tour="list-card-edit" to={addUrl} className="rd-btn tint wide">Preparar</Link>
         </div>
       )}
-      {showCarryDialog && <CarryMissingDialog hogar_id={data.home_id} list_id={data.id} items={items} sourceTitle={data.title} onClose={() => setShowCarryDialog(false)} onCarried={onCarried} />}
+      {dialog}
     </article>
   );
 }

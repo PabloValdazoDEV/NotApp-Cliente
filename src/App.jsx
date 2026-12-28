@@ -15,6 +15,7 @@ import Hogar from "./pages/Hogar";
 
 import "./global.css";
 import "./styles/ux.css";
+import "./styles/rediseno.css";
 import CreateHogar from "./pages/CreateHogar";
 import RegisterSpecial from "./pages/RegisterSpecial";
 import VerifyRegistration from "./pages/VerifyRegistration";

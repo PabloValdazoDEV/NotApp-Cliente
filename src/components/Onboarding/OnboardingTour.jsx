@@ -91,7 +91,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       route: "/home",
       target: "home-card",
       title: "Entra en un hogar",
-      text: "Cada tarjeta te lleva a un hogar. Para practicar usaremos un hogar Tutorial separado del trabajo real.",
+      text: "Cada fila te lleva a un hogar. La estrella lo deja arriba y «Editar» sirve para ordenarlos. Para practicar usaremos un hogar Tutorial separado del trabajo real.",
     },
     tutorialHomeId && {
       id: "tutorial-home",
@@ -113,7 +113,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       section: "lista",
       target: "hogar-manage",
       title: "Gestionar el hogar",
-      text: "Desde la rueda ves los miembros, invitas a otras personas, cambias el nombre o la foto del hogar y puedes salir de él.",
+      text: "Desde el botón «…» ves los miembros, invitas a otras personas, cambias el nombre o la foto del hogar y puedes salir de él.",
     },
     tutorialHomeId && {
       id: "lists",
@@ -128,7 +128,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       route: `/hogar/${tutorialHomeId}`,
       target: "hogar-menu-tab",
       title: "Menú semanal",
-      text: "Desde Menú planificas las comidas de cada día, guardas tus recetas y compartes el menú con un enlace.",
+      text: "Desde Menú planificas las comidas de cada día y guardas tus recetas. Al abrir una receta, «Empezar a cocinar» te lleva paso a paso.",
     },
     tutorialHomeId && {
       id: "menu-shopping",
@@ -144,7 +144,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       section: "lista",
       target: "list-create",
       title: "Crea listas",
-      text: "Con este botón puedes crear una nueva lista para una compra o una necesidad concreta.",
+      text: "Con «＋» creas una nueva lista para una compra o una necesidad concreta.",
     },
     tutorialHomeId && {
       id: "list-card-actions",
@@ -160,7 +160,15 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
         route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
         target: "list-add-product",
         title: "Añade productos a una lista",
-        text: "En editar lista puedes añadir productos del hogar, ajustar cantidades y preparar la compra antes de salir.",
+        text: "En Preparar lista añades productos del hogar eligiéndolos por su foto, varios a la vez, y ajustas las cantidades antes de salir.",
+      },
+    tutorialHomeId &&
+      tutorialListId && {
+        id: "list-edit-mode",
+        route: `/hogar/${tutorialHomeId}/${tutorialListId}/add`,
+        target: "list-edit",
+        title: "Edita o quita productos",
+        text: "Toca un producto para cambiar su nombre, foto o categoría. Con «Editar» puedes quitar varios a la vez, y también puedes deslizar una fila a la izquierda.",
       },
     tutorialHomeId &&
       tutorialListId && {
@@ -190,17 +198,9 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       id: "product-import",
       route: `/hogar/${tutorialHomeId}`,
       section: "productos",
-      target: "product-import",
-      title: "Importa productos",
-      text: "Puedes traer básicos recomendados, copiar productos de otro hogar y decidir si quieres buscar fotos automáticamente.",
-    },
-    tutorialHomeId && {
-      id: "product-chatgpt",
-      route: `/hogar/${tutorialHomeId}`,
-      section: "productos",
-      target: "product-chatgpt",
-      title: "Prepara listas con tu IA",
-      text: "Copia tu catálogo para preparar una lista con tu IA. También puedes copiarlo desde Pegar lista dentro de una lista de compra.",
+      target: "hogar-manage",
+      title: "Importa productos o usa tu IA",
+      text: "En «…» puedes traer básicos recomendados o productos de otro hogar, y copiar tu catálogo para preparar una lista con tu IA.",
     },
     tutorialHomeId && {
       id: "product-images",
@@ -218,22 +218,22 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       section: tutorialListId ? undefined : "lista",
       target: tutorialListId ? "shopping-register-status" : "list-card-do",
       title: "Modo compra",
-      text: "Durante la compra puedes marcar productos como comprados, indicar cantidades parciales, editar el producto o añadir uno de última hora.",
+      text: "Toca la cesta cuando cojas un producto. Si no lo encuentras, desliza la fila a la izquierda. Al tocar la foto la ves en grande con los mismos botones.",
     },
     tutorialHomeId &&
       tutorialListId && {
-        id: "shopping-sync",
+        id: "shopping-view",
         route: `/hogar/${tutorialHomeId}/${tutorialListId}/do`,
-        target: "shopping-sync-status",
-        title: "Sincronización y conexión",
-        text: "La pantalla avisa si estás online, si el tiempo real está reconectando o si hay cambios pendientes por sincronizar.",
+        target: "shopping-view",
+        title: "Lista o fotos",
+        text: "Cambia a «Fotos» para ver los productos en grande y reconocerlos en la tienda. Si te quedas sin conexión, lo que marques se guarda y se envía al volver; verás un aviso arriba.",
       },
     {
       id: "profile",
       route: "/profile",
       target: "profile-link",
       title: "Perfil e invitaciones",
-      text: "En tu perfil puedes editar tus datos y revisar invitaciones a hogares.",
+      text: "En tu perfil editas tus datos, ves tu plan, aceptas invitaciones y cierras sesión. Las invitaciones también aparecen arriba en Hogares.",
     },
     {
       id: "finish",
@@ -347,6 +347,11 @@ export default function OnboardingTour() {
     (onboarding.completed === false ||
       Number(onboarding.version || 0) < ONBOARDING_VERSION ||
       forceReplay);
+  useEffect(() => {
+    if (!shouldShow) return undefined;
+    document.documentElement.dataset.tour = "on";
+    return () => { delete document.documentElement.dataset.tour; };
+  }, [shouldShow]);
   const steps = useMemo(
     () =>
       buildSteps({

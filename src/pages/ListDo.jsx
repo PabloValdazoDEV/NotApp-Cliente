@@ -7,9 +7,9 @@ import Cookies from "js-cookie";
 import toast from "react-hot-toast";
 import { finishList, getList, getListHome, updateItemList } from "../api/list";
 import { getSocketUrl } from "../api/socket";
-import InputGeneral from "../components/Input/InputGeneral";
+import SearchField from "../components/Input/SearchField";
+import { FiChevronLeft, FiEdit2, FiMoreHorizontal, FiPlus } from "react-icons/fi";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
-import { IoArrowBack } from "react-icons/io5";
 import { FaSlidersH } from "react-icons/fa";
 import SelectSupermarket from "../components/Input/SelectSupermarket";
 import { CATEGORY_LABELS } from "../constants/categories";
@@ -19,11 +19,10 @@ import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import ModalItem from "../components/Modal/ModalItem";
 import ModalList from "../components/Modal/ModalList";
 import CarryMissingDialog from "../components/Shopping/CarryMissingDialog";
-import BasketIcon from "../components/Shopping/BasketIcon";
 import { getCarryMissingOptions, undoCarryMissingItems } from "../api/shoppingCompletion";
 import { getPendingShoppingProductIds, getShoppingSummary, isShoppingComplete, normalizeShoppingSearch, reconcileShoppingItem } from "../utils/shoppingCompletion";
 import "../components/Shopping/ShoppingLook.css";
-import { MdAdd, MdRefresh } from "react-icons/md";
+import { MdRefresh } from "react-icons/md";
 import { useAtomValue } from "jotai";
 import { user } from "../store/userAtom";
 import {
@@ -124,6 +123,8 @@ function ListDoContent() {
   const [supermarket, setSupermarket] = useState("");
   const [sortMode, setSortMode] = useState("category");
   const [showFilters, setShowFilters] = useState(false);
+  const [view, setView] = useState(() => { try { return localStorage.getItem("notapp:shopping-view") === "grid" ? "grid" : "list"; } catch { return "list"; } });
+  const changeView = (next) => { setView(next); try { localStorage.setItem("notapp:shopping-view", next); } catch { /* sin almacenamiento */ } };
   const [statusFilter, setStatusFilter] = useState("");
   const [modalCarry, setModalCarry] = useState(false);
   const [modalNewList, setModalNewList] = useState(false);
@@ -563,6 +564,7 @@ function ListDoContent() {
       <CardItemList
         dataProv={item}
         type="do"
+        view={view}
         key={item.id}
         pending={pendingActionIds.has(item.id)}
         onStatusChange={handleStatusChange}
@@ -574,9 +576,11 @@ function ListDoContent() {
     ));
 
   const renderStatusBlock = (title, sectionItems) => sectionItems.length > 0 && (
-    <section className="notapp-shopping-group">
-      <h2 className="notapp-shopping-group-title">{title} <span>({sectionItems.length})</span></h2>
-      <div className="notapp-shopping-rows">{renderCards(sectionItems)}</div>
+    <section aria-label={title}>
+      <h2 className="rd-group-title">{title} · {sectionItems.length}</h2>
+      {view === "grid"
+        ? <div className="rd-tiles">{renderCards(sectionItems)}</div>
+        : <div className="rd-group" style={{ "--rd-indent": "76px" }}>{renderCards(sectionItems)}</div>}
     </section>
   );
   const summary = getShoppingSummary(items);
@@ -636,35 +640,49 @@ function ListDoContent() {
     return <div className="notapp-shopping-empty" role="alert">{error?.message || "No se ha podido cargar la lista."}<button type="button" onClick={() => syncListFromServer({ silent: false })}>Reintentar</button></div>;
   }
 
+  const productsFound = items.filter((item) => getItemStatus(item) === ITEM_STATUSES.FOUND).length;
+  const showStatus = !isOnline || pendingActions.length > 0 || ((error || dataList?.success === false) && items.length > 0);
+
   return (
-    <div className="notapp-shopping-page">
-      <header className="notapp-shopping-heading">
-        <div className="notapp-shopping-title">
-          <button type="button" className="notapp-shop-icon" onClick={() => navigate(`/hogar/${hogar_id}`)} aria-label="Volver al hogar"><IoArrowBack /></button>
-          <div><h1>Hacer la compra</h1><p>{sourceList?.title || "Tu lista de la compra"}</p></div>
+    <div className="notapp-shopping-page rd-page">
+      <div className="rd-topbar">
+        <button type="button" className="rd-back" onClick={() => navigate(`/hogar/${hogar_id}`)}><FiChevronLeft aria-hidden="true" />Listas</button>
+        <div className="rd-topbar-actions">
+          <button type="button" data-tour="shopping-add-product" className="rd-icon-btn" disabled={!isOnline} aria-label="Añadir producto" title={isOnline ? "Añadir producto" : "Añadir productos necesita conexión"} onClick={handleOpenCreateItem}><FiPlus aria-hidden="true" /></button>
+          <details className="rd-menu">
+            <summary className="rd-icon-btn" aria-label="Más opciones de la compra" title="Más opciones"><FiMoreHorizontal aria-hidden="true" /></summary>
+            <div className="rd-menu-panel">
+              <button type="button" disabled={isFetching} onClick={(event) => { event.currentTarget.closest("details").open = false; syncListFromServer({ silent: false }); }}>Actualizar<MdRefresh aria-hidden="true" /></button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest("details").open = false; navigate(`/hogar/${hogar_id}/${list_id}/add`); }}>Preparar lista<FiEdit2 aria-hidden="true" /></button>
+            </div>
+          </details>
         </div>
-        <div className="notapp-shopping-heading-actions">
-          <button type="button" className="notapp-shop-icon" disabled={isFetching} aria-label="Actualizar lista" title="Actualizar lista" onClick={() => syncListFromServer({ silent: false })}><MdRefresh className={isFetching ? "animate-spin" : ""} /></button>
-          <button type="button" data-tour="shopping-add-product" className="notapp-shop-icon primary" disabled={!isOnline} aria-label="Añadir producto" title={isOnline ? "Añadir producto" : "Añadir productos necesita conexión"} onClick={handleOpenCreateItem}><MdAdd /></button>
-        </div>
-      </header>
-      <div data-tour="shopping-sync-status" className={`notapp-shopping-connection ${!isOnline ? "offline" : error || dataList?.success === false ? "warning" : ""}`} role="status">
-        <span>{!isOnline ? "Sin conexión · Guardado en este dispositivo" : socketConnected ? "Tiempo real activo" : "Conectado · Recuperando tiempo real"}</span>
-        {pendingActions.length > 0 && <b>· {pendingActions.length} {pendingActions.length === 1 ? "cambio por enviar" : "cambios por enviar"}</b>}
-        {(error || dataList?.success === false) && items.length > 0 && <span>· Mostrando copia local</span>}
       </div>
-      {items.length > 0 && <div className="notapp-shopping-summary" aria-label="Progreso de la compra">
-        <div className="notapp-shopping-summary-number">{summary.purchased}<small>de {summary.total} unidades</small></div>
-        <div><ul className="notapp-shopping-stats"><li>{summary.purchased} compradas</li><li className="pending">{summary.pending} pendientes</li><li className="missing">{summary.missing} no compradas</li></ul><div className="notapp-shopping-progress" role="progressbar" aria-valuenow={summary.purchased} aria-valuemin={0} aria-valuemax={summary.total} aria-label="Unidades compradas"><span className="purchased" style={{ width: `${summary.purchased / summary.total * 100}%` }} /><span className="pending" style={{ width: `${summary.pending / summary.total * 100}%` }} /><span className="missing" style={{ width: `${summary.missing / summary.total * 100}%` }} /></div></div>
+      <div>
+        <h1 className="rd-large">{sourceList?.title || "Hacer la compra"}</h1>
+        <p className="rd-sub">Hacer la compra</p>
+      </div>
+      {showStatus && <p data-tour="shopping-sync-status" className="rd-status-line" role="status">
+        {!isOnline ? "Sin conexión · lo que marques se guarda en este dispositivo" : "Conectado"}
+        {pendingActions.length > 0 && ` · ${pendingActions.length} ${pendingActions.length === 1 ? "cambio por enviar" : "cambios por enviar"}`}
+        {(error || dataList?.success === false) && items.length > 0 && " · mostrando la copia guardada"}
+      </p>}
+      {items.length > 0 && <div className="rd-progress-block" aria-label="Progreso de la compra">
+        <div><b>{summary.purchased} de {summary.total} unidades</b><span>{productsFound} de {items.length} productos</span></div>
+        <div className="rd-progress" role="progressbar" aria-valuenow={summary.purchased} aria-valuemin={0} aria-valuemax={summary.total} aria-label="Unidades compradas"><span className="is-purchased" style={{ width: `${summary.purchased / summary.total * 100}%` }} /><span className="is-pending" style={{ width: `${summary.pending / summary.total * 100}%` }} /><span className="is-missing" style={{ width: `${summary.missing / summary.total * 100}%` }} /></div>
       </div>}
       {complete && <div className="notapp-shopping-complete" role="status"><div><strong>Compra finalizada</strong><p>{carriedTargetId ? "Lo que faltaba ya está en otra lista." : summary.missing && !listClosed ? `${summary.missing === 1 ? "Falta 1 unidad" : `Faltan ${summary.missing} unidades`}. ¿Continúas con otra compra?` : summary.missing ? "Cerrada sin lo que faltaba." : "Todo comprado"}</p></div>
         {carriedTargetId ? <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}/${carriedTargetId}/add`)}>Ver lista</ButtonSecondary>
           : summary.missing > 0 && !listClosed ? <div className="notapp-shopping-complete-actions"><ButtonSecondary disabled={!isOnline || pendingActions.length > 0 || closingList} onClick={closeShopping}>Cancelar</ButtonSecondary><ButtonGeneral disabled={!isOnline || pendingActions.length > 0 || closingList} onClick={() => setModalCarry(true)}>{pendingActions.length ? "Guardando…" : "Continuar con otra compra"}</ButtonGeneral></div>
           : <ButtonSecondary onClick={() => navigate(`/hogar/${hogar_id}`)}>Volver al hogar</ButtonSecondary>}
       </div>}
-      <div className="notapp-shopping-tools"><div><InputGeneral value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar producto…" aria-label="Buscar producto en la compra" /></div><ButtonSecondary className="notapp-filter-button" type="button" aria-expanded={showFilters} aria-controls="shopping-filters" onClick={() => setShowFilters((value) => !value)}><span><FaSlidersH /> Filtros{hasFilters ? " ·" : ""}</span></ButtonSecondary></div>
+      {items.length > 0 && <div className="rd-seg" data-tour="shopping-view" role="group" aria-label="Cómo ver la compra"><button type="button" aria-pressed={view === "list"} onClick={() => changeView("list")}>Lista</button><button type="button" aria-pressed={view === "grid"} onClick={() => changeView("grid")}>Fotos</button></div>}
+      <div className="rd-search-row">
+        <SearchField value={search} onChange={setSearch} placeholder="Buscar en la compra" label="Buscar producto en la compra" />
+        <button type="button" className="rd-icon-btn" style={{ width: 42, height: 42, borderRadius: 12, background: hasFilters ? "var(--rd-blue)" : undefined, color: hasFilters ? "#fff" : undefined }} aria-expanded={showFilters} aria-controls="shopping-filters" aria-label="Filtros" title="Filtros" onClick={() => setShowFilters((value) => !value)}><FaSlidersH aria-hidden="true" /></button>
+      </div>
       {showFilters && <div id="shopping-filters" className="notapp-shopping-filters">
-        <label>Estado<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">Todos los productos</option><option value="PENDING">Pendientes</option><option value="FOUND">Comprados</option><option value="NOT_FOUND">No comprados</option></select></label>
+        <label>Estado<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">Todos los productos</option><option value="PENDING">Pendientes</option><option value="FOUND">En la cesta</option><option value="NOT_FOUND">No encontrados</option></select></label>
         <label>Categoría<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Todas las categorías</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Supermercado<SelectSupermarket value={supermarket} onChange={setSupermarket} includeAll /></label>
         <label>Orden<select value={sortMode} onChange={(event) => setSortMode(event.target.value)}><option value="category">Categorías</option><option value="asc">A–Z</option><option value="desc">Z–A</option></select></label>
@@ -673,9 +691,9 @@ function ListDoContent() {
       {items.length === 0 && <div className="notapp-shopping-empty">Esta lista todavía no tiene productos.{isOnline && <button type="button" onClick={handleOpenCreateItem}>Añadir productos</button>}</div>}
       {items.length > 0 && filteredItems.length === 0 && <div className="notapp-shopping-empty">No hay productos con esos filtros.<button type="button" onClick={clearFilters}>Quitar filtros</button></div>}
       {renderStatusBlock("Pendientes", pendingItems)}
-      {renderStatusBlock("No comprados", notFoundItems)}
-      {renderStatusBlock("Comprados", checkedItems)}
-      {items.length > 0 && <p className="notapp-shopping-basket-help"><BasketIcon /> Toca la cesta para registrar la compra.</p>}
+      {renderStatusBlock("No encontrados", notFoundItems)}
+      {renderStatusBlock("En la cesta", checkedItems)}
+      {items.length > 0 && <p className="rd-hint">Toca la cesta para meter un producto. Desliza la fila a la izquierda si no lo encuentras.</p>}
       {modalCreateItem && <ModalItemAdd hogar_id={hogar_id} list_id={list_id} existingItemIds={getPendingShoppingProductIds(items)} onItemAdded={() => refetch()} onClickClosed={() => setModalCreateItem(false)} />}
       {itemToEdit && <ModalItem data={itemToEdit} onClickClosed={() => { setItemToEdit(null); refetch(); }} />}
       {itemImageToEdit && <ModalItem data={itemImageToEdit} imageOnly onClickClosed={() => { setItemImageToEdit(null); refetch(); }} />}

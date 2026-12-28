@@ -1,10 +1,11 @@
 import { Outlet } from "react-router-dom";
 import Navbar from "./Navbar";
-import Footer from "./Footer";
 import OnboardingTour from "./Onboarding/OnboardingTour";
 import OfflineBanner from "./OfflineBanner";
+import useScrollChrome from "../hooks/useScrollChrome";
 
 export default function Layout() {
+  const { tabsHidden, compactTitle } = useScrollChrome();
 
   // useEffect(() => {
   //   const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -25,7 +26,8 @@ export default function Layout() {
   // }, []);
 
   return (
-    <div className="ux-app-shell">
+    <div className={`ux-app-shell${tabsHidden ? " rd-tabs-hidden" : ""}`}>
+      <div className={`rd-compact-title${compactTitle ? " is-visible" : ""}`} aria-hidden="true"><span>{compactTitle}</span></div>
       <OnboardingTour />
       <Navbar />
       <OfflineBanner />
@@ -42,7 +44,6 @@ export default function Layout() {
           )} */}
           <Outlet />
         </main>
-      <Footer />
     </div>
   );
 }

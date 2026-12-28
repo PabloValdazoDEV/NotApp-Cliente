@@ -11,20 +11,18 @@ import {
 } from "../api/list";
 import Pagination from "../components/Pagination/Pagination";
 import { useEffect, useState } from "react";
-import ButtonGeneral from "../components/Buttons/ButtonGeneral";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
-import ButtonSecondary from "../components/Buttons/ButtonSecondary";
-import { IoArrowBack } from "react-icons/io5";
-import InputGeneral from "../components/Input/InputGeneral";
+import { FiChevronLeft, FiEdit2, FiMoreHorizontal } from "react-icons/fi";
+import SearchField from "../components/Input/SearchField";
 import ModalGeneral from "../components/Modal/ModalGeneral";
 import { MdOutlineShoppingCartCheckout } from "react-icons/md";
 import { getPaginatedRows } from "../utils/pagination";
 import ModalItem from "../components/Modal/ModalItem";
 import { ListSkeleton } from "../components/Skeleton/Skeleton";
 import ModalImportListText from "../components/Modal/ModalImportListText";
-import { MdAdd, MdContentPaste, MdDeleteOutline, MdOutlineSave } from "react-icons/md";
+import { MdAdd, MdContentPaste, MdDeleteOutline } from "react-icons/md";
 import { getPendingShoppingItems } from "../utils/shoppingCompletion";
 import { CATEGORY_LABELS } from "../constants/categories";
 import "../components/Shopping/ShoppingLook.css";
@@ -39,6 +37,7 @@ export default function ListAdd() {
   const [modalDeleteList, setModalDeleteList] = useState(false);
   const [itemToEdit, setItemToEdit] = useState(null);
   const [itemImageToEdit, setItemImageToEdit] = useState(null);
+  const [editingRows, setEditingRows] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchValue, setSearchValue] = useState(searchParams.get("name") || "");
   const [elementParams, setElementParams] = useState({
@@ -212,113 +211,72 @@ export default function ListAdd() {
     (itemList) => itemList.item_id || itemList.item?.id
   );
 
+  const listCount = currentList?.itemsList?.length ?? currentItems.length;
+  const listCategories = [...new Set((currentList?.itemsList || currentItems).flatMap((row) => row.item?.categories || []))]
+    .filter((value) => CATEGORY_LABELS[value]);
+  const saveTitleIfChanged = (event) => {
+    const title = event.target.value.trim();
+    if (!title || title === currentList?.title) return;
+    handleSubmitList(onSubmitUpdateList)();
+  };
+
   return (
-    <div className="notapp-preparation-page">
-      <header className="notapp-shopping-heading">
-        <div className="notapp-shopping-title">
-          <button type="button" className="notapp-shop-icon" onClick={() => navigate(`/hogar/${hogar_id}`)} aria-label="Volver al hogar"><IoArrowBack /></button>
-          <div><h1>Preparar lista</h1><p>Añade productos y ajusta las cantidades.</p></div>
+    <div className="notapp-preparation-page rd-page">
+      <div className="rd-topbar">
+        <button type="button" className="rd-back" onClick={() => navigate(`/hogar/${hogar_id}`)}><FiChevronLeft aria-hidden="true" />Listas</button>
+        <div className="rd-topbar-actions">
+          <details className="rd-menu">
+            <summary className="rd-icon-btn" aria-label="Más opciones de la lista" title="Más opciones"><FiMoreHorizontal aria-hidden="true" /></summary>
+            <div className="rd-menu-panel">
+              <button type="button" onClick={(event) => { event.currentTarget.closest("details").open = false; setModalImportText(true); }}>Pegar lista<MdContentPaste aria-hidden="true" /></button>
+              <button type="button" className="is-danger" onClick={(event) => { event.currentTarget.closest("details").open = false; setModalDeleteList(true); }}>Eliminar lista<MdDeleteOutline aria-hidden="true" /></button>
+            </div>
+          </details>
+          {currentItems?.length > 0 && <button type="button" data-tour="list-edit" className="rd-text-btn" aria-pressed={editingRows} onClick={() => setEditingRows((value) => !value)}>{editingRows ? "Listo" : "Editar"}</button>}
+          <button type="button" data-tour="shopping-start" className="rd-text-btn" onClick={() => navigate(`/hogar/${hogar_id}/${list_id}/do`)}><MdOutlineShoppingCartCheckout aria-hidden="true" />Comprar</button>
         </div>
-        <ButtonGeneral data-tour="shopping-start" type="button" className="notapp-start-shopping" onClick={() => navigate(`/hogar/${hogar_id}/${list_id}/do`)}><MdOutlineShoppingCartCheckout aria-hidden="true" /><span>Comprar</span></ButtonGeneral>
-      </header>
+      </div>
 
-      <form
-        className="notapp-preparation-name"
-        onSubmit={handleSubmitList(onSubmitUpdateList)}
-      >
-        <div>
-          <label className="sr-only" htmlFor="preparation-list-title">Nombre de la lista</label>
-          <InputGeneral
-            id="preparation-list-title"
-            placeholder="Nombre de la lista"
-            {...registerList("title", { required: true })}
-          />
-          {errorsList.title && (
-            <p className="mt-1 text-xs text-red-500">
-              El nombre de la lista es obligatorio
-            </p>
-          )}
-        </div>
-        <div className="notapp-preparation-name-buttons">
-          <ButtonSecondary
-            type="button"
-            className="notapp-preparation-name-action text-red-500"
-            aria-label="Eliminar lista"
-            title="Eliminar lista"
-            children={<MdDeleteOutline aria-hidden="true" />}
-            onClick={() => setModalDeleteList(true)}
-          />
-          <ButtonGeneral
-            type="submit"
-            loading={mutationUpdateList.isPending}
-            children={<MdOutlineSave aria-hidden="true" />}
-            ariaLabel="Guardar nombre de la lista"
-            title="Guardar nombre de la lista"
-            className="notapp-preparation-name-action"
-          />
-        </div>
+      <form className="rd-title-edit" onSubmit={(event) => { event.preventDefault(); event.target.querySelector("input")?.blur(); }}>
+        <label className="sr-only" htmlFor="preparation-list-title">Nombre de la lista</label>
+        <input id="preparation-list-title" className="rd-title-input" placeholder="Nombre de la lista" enterKeyHint="done" {...registerList("title", { required: true, onBlur: saveTitleIfChanged })} />
+        <FiEdit2 aria-hidden="true" />
       </form>
+      {errorsList.title ? <p className="rd-sub" style={{ color: "var(--rd-red)" }}>El nombre de la lista es obligatorio</p> : <p className="rd-sub">{listCount} {listCount === 1 ? "producto" : "productos"} · el nombre se guarda solo</p>}
 
-      <div className="flex w-full flex-row items-center gap-2">
-        <InputGeneral
-          placeholder="Buscar producto…"
-          aria-label="Buscar producto en la lista"
-          id="name"
-          name="name"
-          value={searchValue}
-          onChange={(event) => setSearchValue(event.target.value)}
-        />
-        <button
-          type="button"
-          onClick={onSubmitClearParams}
-          aria-label="Limpiar búsqueda"
-          title="Limpiar búsqueda"
-          className="notapp-clear-preparation-search"
-        >
-          Limpiar
-        </button>
+      <SearchField id="name" value={searchValue} onChange={setSearchValue} onClear={onSubmitClearParams} placeholder="Buscar en la lista" />
+      {listCategories.length > 1 && (
+        <div className="rd-chips" role="group" aria-label="Filtrar por categoría">
+          <button type="button" className="rd-chip" aria-pressed={!elementParams.category} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, category: "" }))}>Todas</button>
+          {listCategories.map((value) => <button type="button" key={value} className="rd-chip" aria-pressed={elementParams.category === value} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, category: prev.category === value ? "" : value }))}>{CATEGORY_LABELS[value]}</button>)}
+        </div>
+      )}
+      {currentItems?.length === 0 && !isLoadingParamsMutate && <p className="rd-empty">{elementParams.name || elementParams.category ? "No hay productos con esos filtros." : "Esta lista todavía no tiene productos. Añade el primero con «Añadir producto»."}</p>}
+      {isLoadingParamsMutate && currentItems.length === 0 && <ListSkeleton rows={4} />}
+
+      {currentItems?.length > 0 && (
+        <div className="rd-group" style={{ "--rd-indent": editingRows ? "112px" : "76px" }}>
+          {currentItems.map((data) => (
+            <CardItemList
+              dataProv={data}
+              type="add"
+              editing={editingRows}
+              key={data.id}
+              loading={mutationUpdateItemList.isPending || mutationDeleteItemList.isPending}
+              onDelete={(itemList) => mutationDeleteItemList.mutate(itemList.id)}
+              onEdit={(item) => setItemToEdit(item)}
+              onImageClick={(item) => setItemImageToEdit(item)}
+              onQuantityChange={(itemList, quantity) => mutationUpdateItemList.mutate({ item_list_id: itemList.id, quantity })}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="rd-toolbar">
+        <button type="button" className="rd-btn gray" data-tour="list-import-text" onClick={() => setModalImportText(true)}><MdContentPaste aria-hidden="true" />Pegar lista</button>
+        <button type="button" className="rd-btn fill wide" data-tour="list-add-product" onClick={() => setModalCreateItem(true)}><MdAdd aria-hidden="true" />Añadir producto</button>
       </div>
-
-      <label className="notapp-preparation-category"><span>Categoría</span><select value={elementParams.category} onChange={(event) => setElementParams((prev) => ({ ...prev, page: 1, category: event.target.value }))}><option value="">Todas las categorías</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      {currentItems?.length === 0 && <p className="notapp-shopping-empty">{elementParams.name || elementParams.category ? "No hay productos con esos filtros." : "Esta lista todavía no tiene productos."}</p>}
-
-      <div className="flex w-full flex-col gap-3">
-        {isLoadingParamsMutate && currentItems.length === 0 && (
-          <div className="md:col-span-2">
-            <ListSkeleton rows={4} />
-          </div>
-        )}
-        {currentItems?.map((data) => (
-          <CardItemList
-            dataProv={data}
-            type="add"
-            key={data.id}
-            loading={
-              mutationUpdateItemList.isPending || mutationDeleteItemList.isPending
-            }
-            onDelete={(itemList) => {
-              mutationDeleteItemList.mutate(itemList.id);
-            }}
-            onEdit={(item) => {
-              setItemToEdit(item);
-            }}
-            onImageClick={(item) => {
-              setItemImageToEdit(item);
-            }}
-            onQuantityChange={(itemList, quantity) => {
-              mutationUpdateItemList.mutate({
-                item_list_id: itemList.id,
-                quantity,
-              });
-            }}
-          />
-        ))}
-      </div>
-
-      <div className="notapp-preparation-actions-bar">
-        <ButtonSecondary type="button" data-tour="list-import-text" onClick={() => setModalImportText(true)}><span className="flex items-center gap-2"><MdContentPaste aria-hidden="true" /> Pegar lista</span></ButtonSecondary>
-        <ButtonGeneral data-tour="list-add-product" type="button" onClick={() => setModalCreateItem(true)}><span className="flex items-center gap-2"><MdAdd aria-hidden="true" /> Añadir producto</span></ButtonGeneral>
-      </div>
+      {currentItems?.length > 0 && <p className="rd-hint">{editingRows ? "Toca «−» para quitar un producto o «Editar» para cambiar su nombre, foto o categoría." : "Toca un producto para editarlo, o pulsa «Editar» arriba para quitar varios."}</p>}
 
       <Pagination
         elementParams={elementParams}

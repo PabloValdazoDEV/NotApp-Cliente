@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FaUserGroup } from "react-icons/fa6";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHome, deleteHome } from "../api/home";
-import { IoArrowBack } from "react-icons/io5";
 import { deleteMember, updateMember } from "../api/member";
 import { useAtomValue } from "jotai";
 import { user } from "../store/userAtom";
@@ -23,15 +22,15 @@ import HogarMembers from "./HogarMembers";
 import ModalImportItems from "../components/Modal/ModalImportItems";
 import { getPaginatedRows } from "../utils/pagination";
 import { ListSkeleton, PageSkeleton } from "../components/Skeleton/Skeleton";
-import InputGeneral from "../components/Input/InputGeneral";
 import { CATEGORY_LABELS } from "../constants/categories";
 import { SUPERMARKET_LABELS } from "../constants/supermarkets";
 import { MdContentCopy } from "react-icons/md";
 import { readOfflineCache, writeOfflineCache } from "../utils/offlineStorage";
 import useOnlineStatus from "../hooks/useOnlineStatus";
-import { isShoppingComplete } from "../utils/shoppingCompletion";
+import { getShoppingSummary, isShoppingComplete } from "../utils/shoppingCompletion";
 import { MdOutlineHome } from "react-icons/md";
-import { FiSettings } from "react-icons/fi";
+import { FiChevronDown, FiChevronLeft, FiEdit2, FiLogOut, FiMoreHorizontal, FiPlus, FiTrash2, FiUpload } from "react-icons/fi";
+import SearchField from "../components/Input/SearchField";
 import "./Hogar.css";
 import ModalFrame from "../components/Modal/ModalFrame";
 import { copyTextToClipboard } from "../utils/clipboard";
@@ -44,6 +43,25 @@ const getListStatus = (list) => {
     isComplete: isShoppingComplete(itemsList),
     createdAt: new Date(list.createdAt || 0).getTime(),
   };
+};
+
+// Una lista está terminada cuando está completa y no falta decidir qué hacer con lo que no se compró.
+const isListDone = (list) => {
+  const items = list.itemsList || [];
+  if (!items.length || !isShoppingComplete(items)) return false;
+  return getShoppingSummary(items).missing === 0 || Boolean(list.listCheck) || Boolean(list.has_not_found_copy) || Boolean(list.not_found_copy_list_id);
+};
+
+// Productos agrupados por su primera letra, como en Contactos.
+const groupByLetter = (rows = []) => {
+  const groups = new Map();
+  for (const row of rows) {
+    const letter = (row.name || "#").trim().charAt(0).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() || "#";
+    const key = /[A-ZÑ]/.test(letter) ? letter : "#";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.entries()];
 };
 
 const sortListsForHome = (lists = []) => {
@@ -461,7 +479,7 @@ export default function Hogar() {
   return (
     <>
       <main
-        className="ux-home-page relative h-full flex flex-col items-stretch gap-5"
+        className="ux-home-page rd-home-page relative h-full flex flex-col items-stretch"
       >
         {/* <div className="flex flex-row justify-center gap-3 items-center">
           <div
@@ -492,23 +510,32 @@ export default function Hogar() {
 
         {/* {console.log(dataHogar)} */}
         <header className="ux-house-header">
-          <Link to="/home" className="ux-house-back"><IoArrowBack aria-hidden="true" /> Mis hogares</Link>
-          <div className="ux-house-heading">
-            <div className="ux-house-title">
-              {dataHogar.image ? <img className="ux-house-photo" src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataHogar.image}`} alt={`Foto de ${dataHogar.name}`} /> : <span className="ux-house-photo ux-house-empty-photo"><MdOutlineHome aria-hidden="true" /></span>}
-              <div className="ux-house-title-copy">
-                <h1>{dataHogar.name}</h1>
-                <p><FaUserGroup aria-hidden="true" /> {dataHogar.members?.length || 0} {dataHogar.members?.length === 1 ? "miembro" : "miembros"} <span className={`ux-house-plan ${homePlanBadge.className}`}>{homePlanBadge.label === "Free" ? "Gratuito" : homePlanBadge.label}</span></p>
-              </div>
+          <div className="rd-topbar">
+            <Link to="/home" className="rd-back rd-hide-mobile"><FiChevronLeft aria-hidden="true" />Hogares</Link>
+            <div className="rd-topbar-actions">
+              {active.listas && <button type="button" className="rd-icon-btn" data-tour="list-create" disabled={!isOnline} aria-label="Crear lista" title="Crear lista" onClick={() => { if (requireOnline("Crear listas necesita conexión a internet")) setModalCreateList(true); }}><FiPlus aria-hidden="true" /></button>}
+              {active.productos && <button type="button" className="rd-icon-btn" data-tour="product-create" disabled={!isOnline} aria-label="Nuevo producto" title="Nuevo producto" onClick={() => { if (requireOnline("Crear productos necesita conexión a internet")) setModalCreateItem(true); }}><FiPlus aria-hidden="true" /></button>}
+              <details className="rd-menu ux-house-manage">
+                <summary className="rd-icon-btn" data-tour="hogar-manage" aria-label={`Más opciones de ${dataHogar.name}`} title="Más opciones"><FiMoreHorizontal aria-hidden="true" /></summary>
+                <div className="rd-menu-panel">
+                  {active.productos && (isOwner || isAdmin) && <>
+                    <button type="button" data-tour="product-import" disabled={!isOnline} onClick={(event) => { if (requireOnline("Importar productos necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalImportItems(true); } }}>Importar productos<FiUpload aria-hidden="true" /></button>
+                    <button type="button" data-tour="product-chatgpt" onClick={(event) => { event.currentTarget.closest("details").open = false; onCopyProductsForChatGpt(); }}>Copiar para tu IA<MdContentCopy aria-hidden="true" /></button>
+                    <hr />
+                  </>}
+                  {(isOwner || isAdmin) && <button type="button" onClick={(event) => { event.currentTarget.closest("details").open = false; setHogarSection("hogar"); }}>Miembros e invitaciones<FaUserGroup aria-hidden="true" /></button>}
+                  {(isOwner || isAdmin) && <button type="button" disabled={!isOnline} onClick={(event) => { if (requireOnline("Editar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalEditHogar(true); } }}>Editar hogar<FiEdit2 aria-hidden="true" /></button>}
+                  {isOwner ? <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Eliminar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalDeleteHogar(true); } }}>Eliminar hogar<FiTrash2 aria-hidden="true" /></button> : <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Salir del hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalMember(true); } }}>Salir del hogar<FiLogOut aria-hidden="true" /></button>}
+                </div>
+              </details>
             </div>
-            <details className="ux-house-manage">
-              <summary data-tour="hogar-manage" aria-label={`Gestionar ${dataHogar.name}`} title="Gestionar hogar"><FiSettings aria-hidden="true" /></summary>
-              <div className="ux-house-manage-menu">
-                {(isOwner || isAdmin) && <button type="button" onClick={(event) => { event.currentTarget.closest("details").open = false; setHogarSection("hogar"); }}>Miembros e invitaciones</button>}
-                {(isOwner || isAdmin) && <button type="button" disabled={!isOnline} onClick={(event) => { if (requireOnline("Editar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalEditHogar(true); } }}>Editar hogar</button>}
-                {isOwner ? <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Eliminar el hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalDeleteHogar(true); } }}>Eliminar hogar</button> : <button type="button" className="is-danger" disabled={!isOnline} onClick={(event) => { if (requireOnline("Salir del hogar necesita conexión a internet")) { event.currentTarget.closest("details").open = false; setModalMember(true); } }}>Salir del hogar</button>}
-              </div>
-            </details>
+          </div>
+          <div className="rd-house-title">
+            <span className="rd-home-pic">{dataHogar.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataHogar.image}`} alt={`Foto de ${dataHogar.name}`} /> : <MdOutlineHome aria-hidden="true" />}</span>
+            <div>
+              <h1 className="rd-large">{dataHogar.name}</h1>
+              <p className="rd-sub">{dataHogar.members?.length || 0} {dataHogar.members?.length === 1 ? "miembro" : "miembros"} · {homePlanBadge.label === "Free" ? "Gratuito" : homePlanBadge.label}</p>
+            </div>
           </div>
           <nav data-tour="hogar-tabs" className="ux-house-tabs" aria-label="Secciones del hogar">
             <button type="button" data-tour="hogar-lists-tab" className={active.listas ? "is-active" : ""} aria-pressed={active.listas} onClick={() => setHogarSection("lista")}>Listas</button>
@@ -538,61 +565,35 @@ export default function Hogar() {
 
         {active.productos && (
           <>
-            <div className="ux-house-section-heading"><div><h2>Productos</h2><p>Tu catálogo para preparar la compra.</p></div><ButtonGeneral data-tour="product-create" disabled={!isOnline} onClick={() => { if (requireOnline("Crear productos necesita conexión a internet")) setModalCreateItem(true); }}>＋ Nuevo producto</ButtonGeneral></div>
-            <div className="ux-house-product-actions">
-              {(isOwner || isAdmin) && <><ButtonSecondary data-tour="product-import" disabled={!isOnline} onClick={() => { if (requireOnline("Importar productos necesita conexión a internet")) setModalImportItems(true); }}>Importar productos</ButtonSecondary><ButtonSecondary data-tour="product-chatgpt" onClick={onCopyProductsForChatGpt}><MdContentCopy aria-hidden="true" /> Copiar para tu IA</ButtonSecondary></>}
+            <SearchField id="nameFindItemMobile" value={productSearchValue} onChange={setProductSearchValue} onClear={onSubmitClearProductSearch} placeholder="Buscar productos" />
+            <div className="rd-chips">
+              <label className={`rd-chip rd-select-chip ${elementParams.category ? "is-set" : ""}`}>
+                <span>{elementParams.category ? CATEGORY_LABELS[elementParams.category] : "Categoría"}</span><FiChevronDown aria-hidden="true" />
+                <select aria-label="Filtrar por categoría" value={elementParams.category} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, category: event.target.value }))}><option value="">Todas las categorías</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
+              </label>
+              <label className={`rd-chip rd-select-chip ${elementParams.supermarket ? "is-set" : ""}`}>
+                <span>{elementParams.supermarket ? SUPERMARKET_LABELS[elementParams.supermarket] : "Supermercado"}</span><FiChevronDown aria-hidden="true" />
+                <select aria-label="Filtrar por supermercado" value={elementParams.supermarket} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, supermarket: event.target.value }))}><option value="">Todos los supermercados</option>{Object.entries(SUPERMARKET_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
+              </label>
             </div>
-            <div
-              className={`ux-house-search flex w-full flex-row items-center gap-2 ${
-                active.hogar && "hidden"
-              }`}
-            >
-              <InputGeneral
-                placeholder="Buscar productos..."
-                id="nameFindItemMobile"
-                name="nameFindItemMobile"
-                value={productSearchValue}
-                onChange={(event) => setProductSearchValue(event.target.value)}
-              />
-              <button
-                type="button"
-                onClick={onSubmitClearProductSearch}
-                aria-label="Limpiar búsqueda"
-                title="Limpiar búsqueda"
-                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
-              >
-                Borrar
-              </button>
-            </div>
-            <div className="ux-house-filters">
-              <label>Categoría<select aria-label="Filtrar categoría" value={elementParams.category} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, category: event.target.value }))}><option value="">Todas</option>{Object.entries(CATEGORY_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-              <label>Supermercado<select aria-label="Filtrar supermercado" value={elementParams.supermarket} onChange={(event) => setElementParams((params) => ({ ...params, page: 1, supermarket: event.target.value }))}><option value="">Todos</option>{Object.entries(SUPERMARKET_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-            </div>
-            <div className="ux-house-products flex w-full flex-col gap-3">
-              {isLoadingParamsMutateItem && itemRows.length === 0 && (
-                <div className="md:col-span-2">
-                  <ListSkeleton rows={4} />
+            {isLoadingParamsMutateItem && itemRows.length === 0 && <ListSkeleton rows={4} />}
+            {itemRows.length === 0 && !isLoadingParamsMutateItem && <p className="rd-empty">No hay productos que coincidan. Prueba otra búsqueda o crea un producto con «＋».</p>}
+            {groupByLetter(itemRows).map(([letter, rows]) => (
+              <section key={letter} aria-label={`Productos con la ${letter}`}>
+                <h2 className="rd-group-title rd-letter">{letter}</h2>
+                <div className="rd-group" style={{ "--rd-indent": "76px" }}>
+                  {rows.map((item) => (
+                    <CardItem
+                      key={item.id}
+                      data={item}
+                      active={active}
+                      editClick={() => { setModalEditItem(true); setDataEdit(item); }}
+                      onImageClick={() => { setModalEditItemImage(true); setDataEdit(item); }}
+                    />
+                  ))}
                 </div>
-              )}
-              {itemRows.length === 0 && !isLoadingParamsMutateItem && <p className="ux-house-empty">No hay productos que coincidan. Prueba otra búsqueda o crea un producto.</p>}
-              {itemRows.map((item) => {
-                return (
-                  <CardItem
-                    key={item.id}
-                    data={item}
-                    active={active}
-                    editClick={() => {
-                      setModalEditItem(true);
-                      setDataEdit(item);
-                    }}
-                    onImageClick={() => {
-                      setModalEditItemImage(true);
-                      setDataEdit(item);
-                    }}
-                  />
-                );
-              })}
-            </div>
+              </section>
+            ))}
             <Pagination
               elementParams={elementParams}
               setElementParams={setElementParams}
@@ -603,53 +604,19 @@ export default function Hogar() {
 
         {active.listas && (
           <>
-            <div className="ux-house-section-heading"><div><h2>Listas de compra</h2><p>Prepara tu próxima compra o continúa una lista.</p></div><ButtonGeneral data-tour="list-create" disabled={!isOnline} onClick={() => { if (requireOnline("Crear listas necesita conexión a internet")) setModalCreateList(true); }}>＋ Crear lista</ButtonGeneral></div>
-            <div
-              className={`ux-house-search flex w-full flex-row items-center gap-2 ${
-                active.hogar && "hidden"
-              }`}
-            >
-              <InputGeneral
-                placeholder="Buscar listas..."
-                id="titleFindListMobile"
-                name="titleFindListMobile"
-                value={listSearchValue}
-                onChange={(event) => setListSearchValue(event.target.value)}
-              />
-              <button
-                type="button"
-                onClick={onSubmitClearListSearch}
-                aria-label="Limpiar búsqueda"
-                title="Limpiar búsqueda"
-                className="h-12 shrink-0 rounded-lg border border-amber-200 bg-white px-4 text-sm font-bold text-amber-600 shadow-sm transition hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-200"
-              >
-                Borrar
-              </button>
-            </div>
-            <div className="ux-house-lists grid md:grid-cols-2 gap-5">
-              {isLoadingParamsMutateList && listRows.length === 0 && (
-                <div className="md:col-span-2">
-                  <ListSkeleton rows={4} />
-                </div>
-              )}
-              {listRows.length === 0 && !isLoadingParamsMutateList && <p className="ux-house-empty">No hay listas que coincidan. Puedes crear una nueva lista.</p>}
-              {sortListsForHome(listRows).map((item) => {
-                return (
-                  <CardList
-                    key={item.id}
-                    data={item}
-                    onListCreated={() => {
-                      mutateFilterParamsList(elementParams);
-                    }}
-                    // active={active}
-                    // editClick={() => {
-                    //   setModalEditItem(true);
-                    //   setDataEdit(item);
-                    // }}
-                  />
-                );
-              })}
-            </div>
+            <SearchField id="titleFindListMobile" value={listSearchValue} onChange={setListSearchValue} onClear={onSubmitClearListSearch} placeholder="Buscar listas" />
+            {isLoadingParamsMutateList && listRows.length === 0 && <ListSkeleton rows={3} />}
+            {listRows.length === 0 && !isLoadingParamsMutateList && <p className="rd-empty">No hay listas que coincidan. Crea una con «＋».</p>}
+            {(() => {
+              const sorted = sortListsForHome(listRows);
+              const done = sorted.filter(isListDone);
+              const open = sorted.filter((list) => !isListDone(list));
+              const refresh = () => mutateFilterParamsList(elementParams);
+              return <>
+                {open.length > 0 && <><h2 className="rd-group-title">En curso</h2><div className="rd-lists">{open.map((item) => <CardList key={item.id} data={item} onListCreated={refresh} />)}</div></>}
+                {done.length > 0 && <><h2 className="rd-group-title">Terminadas</h2><div className="rd-group" style={{ "--rd-indent": "58px" }}>{done.map((item) => <CardList key={item.id} data={item} compact onListCreated={refresh} />)}</div></>}
+              </>;
+            })()}
             <Pagination
               elementParams={elementParams}
               setElementParams={setElementParams}

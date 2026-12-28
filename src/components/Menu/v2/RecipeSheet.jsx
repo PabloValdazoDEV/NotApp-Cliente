@@ -2,13 +2,14 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { MdAdd, MdCallSplit, MdChevronRight, MdClose, MdContentCopy, MdDragIndicator, MdHistory, MdPlaylistAdd, MdShare, MdStar, MdStarBorder, MdSwapHoriz } from "react-icons/md";
+import { MdRestaurant, MdAdd, MdCallSplit, MdChevronRight, MdClose, MdContentCopy, MdDragIndicator, MdHistory, MdPlaylistAdd, MdShare, MdStar, MdStarBorder, MdSwapHoriz } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import ModalFrame from "../../Modal/ModalFrame";
 import { createRecipe, deleteRecipe, getRecipe, setRecipeFavorite, updateRecipe } from "../../../api/menuV2";
 import { UNIT_OPTIONS, describeAmount, formatDay, isLikelyPantry, parseQuantityInput, sourceUrl } from "../menuUtils";
 import { Stepper } from "./shared";
 import { recipeToImportText, recipeToWhatsApp, whatsAppUrl } from "./recipeText";
+import CookingMode from "./CookingMode";
 import { CreateVariantSheet, DishSnapshotSheet, RecipeHistorySheet, ReplaceRecipeSheet } from "./RecipeTools";
 import { copyTextToClipboard } from "../../../utils/clipboard";
 import { errorMessage, menuKeys } from "./keys";
@@ -302,6 +303,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
   const history = recipeQuery.data?.history;
   if (recipe && editing && !form) setForm(toForm(recipe));
   const shownServings = servings ?? dishContext?.servings ?? recipe?.servings ?? 1;
+  const [cooking, setCooking] = useState(false);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["menuV2", homeId] });
@@ -516,6 +518,11 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
           <span>Raciones<small>La receta original es para {recipe.servings}</small></span>
           <Stepper value={shownServings} onChange={setServings} min={1} max={200} label="Raciones" />
         </div>
+        {(recipe.steps?.length > 0 || recipe.ingredients.length > 0) && (
+          <button type="button" className="rd-btn fill rd-cook-start" onClick={() => setCooking(true)}>
+            <MdRestaurant aria-hidden="true" />Empezar a cocinar
+          </button>
+        )}
 
         <section className="mn-section">
           <h3>Ingredientes</h3>
@@ -588,6 +595,7 @@ export default function RecipeSheet({ homeId, recipeId, startEditing = false, di
     {panel === "history" && (
       <RecipeHistorySheet recipe={recipe} isOnline={isOnline} initialVersionId={historyStart} onClose={() => { setPanel(null); setHistoryStart(null); }} />
     )}
+    {cooking && <CookingMode recipe={recipe} factor={factor} servings={shownServings} onClose={() => setCooking(false)} />}
     {panel === "snapshot" && dishContext?.dishId && (
       <DishSnapshotSheet
         dishId={dishContext.dishId}
