@@ -9,7 +9,7 @@ import {
   updateItemList,
   updateList,
 } from "../api/list";
-import Pagination from "../components/Pagination/Pagination";
+import LoadMore from "../components/Pagination/LoadMore";
 import { useEffect, useState } from "react";
 import ModalItemAdd from "../components/Modal/ModalItemAdd";
 import { useForm } from "react-hook-form";
@@ -18,7 +18,7 @@ import { FiChevronLeft, FiEdit2, FiMoreHorizontal } from "react-icons/fi";
 import SearchField from "../components/Input/SearchField";
 import ModalGeneral from "../components/Modal/ModalGeneral";
 import { MdOutlineShoppingCartCheckout } from "react-icons/md";
-import { getPaginatedRows } from "../utils/pagination";
+import { getPaginatedRows, getPaginationMeta } from "../utils/pagination";
 import ModalItem from "../components/Modal/ModalItem";
 import { ListSkeleton } from "../components/Skeleton/Skeleton";
 import ModalImportListText from "../components/Modal/ModalImportListText";
@@ -26,6 +26,8 @@ import { MdAdd, MdContentPaste, MdDeleteOutline } from "react-icons/md";
 import { getPendingShoppingItems } from "../utils/shoppingCompletion";
 import { CATEGORY_LABELS } from "../constants/categories";
 import "../components/Shopping/ShoppingLook.css";
+
+const STEP = 30;
 
 export default function ListAdd() {
   const queryClient = useQueryClient();
@@ -40,8 +42,10 @@ export default function ListAdd() {
   const [editingRows, setEditingRows] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchValue, setSearchValue] = useState(searchParams.get("name") || "");
+  const [lastItemsData, setLastItemsData] = useState(null);
   const [elementParams, setElementParams] = useState({
-    page: Number(searchParams.get("page")) || 1,
+    page: 1,
+    pageSize: STEP,
     name: searchParams.get("name") || "",
     category: searchParams.get("category") || "",
   });
@@ -81,6 +85,9 @@ export default function ListAdd() {
     onSuccess: (data) => {
       if (data.success === false) {
         toast.error(data.message);
+      } else {
+        // Mientras llega la siguiente respuesta se sigue viendo esta (sin parpadeo).
+        setLastItemsData(data);
       }
       queryClient.invalidateQueries();
     },
@@ -146,11 +153,12 @@ export default function ListAdd() {
       const nextName = searchValue.trim();
 
       setElementParams((prev) => {
-        if (prev.name === nextName && prev.page === 1) return prev;
+        if (prev.name === nextName) return prev;
 
         return {
           ...prev,
           page: 1,
+          pageSize: STEP,
           name: nextName,
         };
       });
@@ -163,6 +171,7 @@ export default function ListAdd() {
     setSearchValue("");
     setElementParams({
       page: 1,
+      pageSize: STEP,
       name: "",
       category: "",
     });
@@ -195,7 +204,8 @@ export default function ListAdd() {
   }
 
   // console.log(dataParamsMutateList)
-  const paginationSource = dataParamsMutateList || dataList;
+  const paginationSource = dataParamsMutateList || lastItemsData || dataList;
+  const hasMoreItems = Boolean(getPaginationMeta(paginationSource).hasNextPage);
   const currentItems = getPaginatedRows(paginationSource);
   const existingItemListsByItemId = new Map();
   getPendingShoppingItems([...(currentList?.itemsList || []), ...(currentItems || [])]).forEach(
@@ -247,8 +257,8 @@ export default function ListAdd() {
       <SearchField id="name" value={searchValue} onChange={setSearchValue} onClear={onSubmitClearParams} placeholder="Buscar en la lista" />
       {listCategories.length > 1 && (
         <div className="rd-chips" role="group" aria-label="Filtrar por categoría">
-          <button type="button" className="rd-chip" aria-pressed={!elementParams.category} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, category: "" }))}>Todas</button>
-          {listCategories.map((value) => <button type="button" key={value} className="rd-chip" aria-pressed={elementParams.category === value} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, category: prev.category === value ? "" : value }))}>{CATEGORY_LABELS[value]}</button>)}
+          <button type="button" className="rd-chip" aria-pressed={!elementParams.category} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, pageSize: STEP, category: "" }))}>Todas</button>
+          {listCategories.map((value) => <button type="button" key={value} className="rd-chip" aria-pressed={elementParams.category === value} onClick={() => setElementParams((prev) => ({ ...prev, page: 1, pageSize: STEP, category: prev.category === value ? "" : value }))}>{CATEGORY_LABELS[value]}</button>)}
         </div>
       )}
       {currentItems?.length === 0 && !isLoadingParamsMutate && <p className="rd-empty">{elementParams.name || elementParams.category ? "No hay productos con esos filtros." : "Esta lista todavía no tiene productos. Añade el primero con «Añadir producto»."}</p>}
@@ -278,11 +288,7 @@ export default function ListAdd() {
       </div>
       {currentItems?.length > 0 && <p className="rd-hint">{editingRows ? "Toca «−» para quitar un producto o «Editar» para cambiar su nombre, foto o categoría." : "Toca un producto para editarlo, o pulsa «Editar» arriba para quitar varios."}</p>}
 
-      <Pagination
-        elementParams={elementParams}
-        setElementParams={setElementParams}
-        dataParamsMutate={paginationSource}
-      />
+      <LoadMore hasMore={hasMoreItems} loading={isLoadingParamsMutate} onMore={() => setElementParams((prev) => ({ ...prev, page: 1, pageSize: (Number(prev.pageSize) || STEP) + STEP }))} label="Ver más productos" />
       {modalCreateItem && (
         <ModalItemAdd
           hogar_id={hogar_id}

@@ -17,12 +17,12 @@ import ModalGeneral from "../components/Modal/ModalGeneral";
 import toast from "react-hot-toast";
 import CardMember from "../components/Cards/CardMember";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
-import InputGeneral from "../components/Input/InputGeneral";
+import { SheetGroup, SheetRow } from "../components/Sheet/SheetParts";
 import { getMaxHomeMembers } from "../constants/home";
 import useOnlineStatus from "../hooks/useOnlineStatus";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { FaFacebook, FaTelegram, FaWhatsapp } from "react-icons/fa6";
-import { MdLink } from "react-icons/md";
+import { MdLink, MdPersonAddAlt } from "react-icons/md";
 
 const getPendingInvitationRows = (response, dataHogar) => {
   if (Array.isArray(response)) return response;
@@ -190,8 +190,7 @@ export default function HogarMembers({dataHogar}) {
         <header className="notapp-members-heading">
           <div><h2>Miembros del hogar</h2><p>Compartid las listas y organizad la compra juntos.</p></div>
           <div className="notapp-members-heading-actions">
-            <ButtonSecondary type="button" disabled={hasReachedMemberLimit || !isOnline} loading={mutationCreatePublicInvite.isPending} onClick={() => mutationCreatePublicInvite.mutate(hogar_id)}><MdLink aria-hidden="true" /> Compartir enlace</ButtonSecondary>
-            <ButtonSecondary type="button" disabled={hasReachedMemberLimit || !isOnline} onClick={() => setModalInvite(true)}>Invitar</ButtonSecondary>
+            <ButtonSecondary type="button" disabled={hasReachedMemberLimit || !isOnline} onClick={() => setModalInvite(true)}><MdPersonAddAlt aria-hidden="true" /> Invitar</ButtonSecondary>
           </div>
         </header>
         <div className="notapp-members-layout">
@@ -218,23 +217,36 @@ export default function HogarMembers({dataHogar}) {
           <p className="notapp-members-mobile-capacity">Plazas ocupadas: {occupiedPlaces}/{maxHomeMembers}{hasReachedMemberLimit ? " · Límite alcanzado" : ""}</p>
         </section>
       </section>
-      {modalInvite && <ModalFrame title="Invitar a tu hogar" onClose={() => setModalInvite(false)} busy={mutationInivteHogar.isPending} width={440}>
-        <p className="notapp-member-invite-intro">Envía una invitación por correo. Quedan {Math.max(0, maxHomeMembers - occupiedPlaces)} plazas.</p>
-        <form className="notapp-member-invite-form" onSubmit={handleSubmit(onSubmitInviteHogar)}>
-          <label htmlFor="member-invite-email">Correo electrónico</label>
-          <InputGeneral id="member-invite-email" type="email" autoComplete="email" placeholder="tu@email.com" {...register("email", { required: "Escribe un correo electrónico" })} aria-invalid={Boolean(errors.email) || undefined} />
-          {errors.email && <p role="alert" className="text-xs text-red-600">{errors.email.message}</p>}
-          <div className="notapp-member-invite-actions"><ButtonSecondary type="button" disabled={mutationInivteHogar.isPending} onClick={() => setModalInvite(false)}>Cancelar</ButtonSecondary><ButtonSecondary type="submit" disabled={hasReachedMemberLimit || !isOnline} loading={mutationInivteHogar.isPending}>Enviar invitación</ButtonSecondary></div>
-        </form>
-      </ModalFrame>}
-      {publicInviteUrl && <ModalFrame title="Compartir invitación" onClose={() => setPublicInviteUrl("")} width={480} footer={<div className="notapp-member-invite-actions notapp-member-share-actions"><ButtonSecondary type="button" onClick={() => setPublicInviteUrl("")}>Cerrar</ButtonSecondary><ButtonSecondary type="button" onClick={copyPublicInvite}>Copiar enlace</ButtonSecondary></div>}>
-        <p className="notapp-member-invite-intro">Comparte este enlace para que se unan a {dataHogar?.name || "tu hogar"}.</p>
-        <label htmlFor="public-home-invite">Enlace de invitación</label>
-        <InputGeneral id="public-home-invite" readOnly value={publicInviteUrl} onFocus={(event) => event.target.select()} />
-        <div className="notapp-member-share-links">
-          <a href={`https://wa.me/?text=${shareMessage}`} target="_blank" rel="noreferrer"><FaWhatsapp aria-hidden="true" /> WhatsApp</a>
-          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodedPublicInviteUrl}`} target="_blank" rel="noreferrer"><FaFacebook aria-hidden="true" /> Facebook</a>
-          <a href={`https://t.me/share/url?url=${encodedPublicInviteUrl}&text=${encodeURIComponent(`Únete a ${dataHogar?.name || "mi hogar"} en NotApp`)}`} target="_blank" rel="noreferrer"><FaTelegram aria-hidden="true" /> Telegram</a>
+      {modalInvite && <ModalFrame title={`Invitar a ${dataHogar?.name || "tu hogar"}`} onClose={() => { setModalInvite(false); setPublicInviteUrl(""); }} busy={mutationInivteHogar.isPending} width={440} sheet cancelLabel="Cerrar" className="rd-sheet-short">
+        <div className="rd-sheet-form">
+          <SheetGroup title="Por enlace">
+            <div className="rd-sr rd-sr-text-row"><span className="rd-sr-text"><b>Cualquiera con el enlace puede unirse</b><small>Caduca en 30 días · {Math.max(0, maxHomeMembers - occupiedPlaces)} {Math.max(0, maxHomeMembers - occupiedPlaces) === 1 ? "plaza libre" : "plazas libres"}</small></span></div>
+          </SheetGroup>
+          {publicInviteUrl ? (
+            <SheetGroup hint="Copia el enlace o envíalo por una de estas apps.">
+              <SheetRow label="Enlace" htmlFor="public-home-invite"><input id="public-home-invite" readOnly value={publicInviteUrl} onFocus={(event) => event.target.select()} /></SheetRow>
+              <button type="button" className="rd-sr rd-sr-link" onClick={copyPublicInvite}>Copiar enlace</button>
+              <div className="rd-share-links">
+                <a href={`https://wa.me/?text=${shareMessage}`} target="_blank" rel="noreferrer"><FaWhatsapp aria-hidden="true" /> WhatsApp</a>
+                <a href={`https://t.me/share/url?url=${encodedPublicInviteUrl}&text=${encodeURIComponent(`Únete a ${dataHogar?.name || "mi hogar"} en NotApp`)}`} target="_blank" rel="noreferrer"><FaTelegram aria-hidden="true" /> Telegram</a>
+                <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodedPublicInviteUrl}`} target="_blank" rel="noreferrer"><FaFacebook aria-hidden="true" /> Facebook</a>
+              </div>
+            </SheetGroup>
+          ) : (
+            <button type="button" className="rd-btn fill wide rd-sheet-main" disabled={hasReachedMemberLimit || !isOnline || mutationCreatePublicInvite.isPending} onClick={() => mutationCreatePublicInvite.mutate(hogar_id)}><MdLink aria-hidden="true" />{mutationCreatePublicInvite.isPending ? "Creando enlace…" : "Compartir enlace"}</button>
+          )}
+          <form onSubmit={handleSubmit(onSubmitInviteHogar)} noValidate>
+            <SheetGroup title="Por correo">
+              <SheetRow error={errors.email}>
+                <label className="sr-only" htmlFor="member-invite-email">Correo electrónico</label>
+                <input id="member-invite-email" type="email" autoComplete="email" inputMode="email" placeholder="nombre@correo.es" {...register("email", { required: "Escribe un correo electrónico" })} aria-invalid={Boolean(errors.email) || undefined} />
+                <button type="submit" className="rd-sr-inline-btn" disabled={hasReachedMemberLimit || !isOnline || mutationInivteHogar.isPending}>{mutationInivteHogar.isPending ? "Enviando…" : "Enviar"}</button>
+              </SheetRow>
+            </SheetGroup>
+            {errors.email && <p role="alert" className="rd-sg-error">{errors.email.message}</p>}
+          </form>
+          {hasReachedMemberLimit && <p className="rd-sg-error">Este hogar ya tiene todas sus plazas ocupadas.</p>}
+          {!isOnline && <p className="rd-sg-error">Invitar necesita conexión a internet.</p>}
         </div>
       </ModalFrame>}
           {modalMember && (

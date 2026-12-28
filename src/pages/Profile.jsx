@@ -19,10 +19,19 @@ import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import toast from "react-hot-toast";
 import ModalDeleteAccount from "../components/Modal/ModalDeleteAccount";
 import { tryLogout } from "../api/auth";
+import { FiBookOpen, FiChevronRight, FiEdit2, FiLogOut, FiMail } from "react-icons/fi";
+import { FaCrown } from "react-icons/fa6";
 
 const ONBOARDING_REPLAY_KEY = "notapp:onboarding:replay";
 const PREMIUM_PLANS = new Set(["PREMIUM", "APP_OWNER"]);
 const CLOUDINARY_NAME = import.meta.env.VITE_NAME_CLOUDINARY;
+
+// Límites por hogar (los mismos que aplica el servidor en utils/plans.js).
+const PLAN_LIMITS = [
+  { label: "Miembros", free: 4, premium: 8 },
+  { label: "Recetas", free: 40, premium: 1000 },
+  { label: "Fotos", free: 50, premium: 500 },
+];
 
 const formatDate = (value) => {
   if (!value) return "";
@@ -136,20 +145,29 @@ export default function Profile() {
       <main className="notapp-profile-page rd-page">
         <div className="rd-topbar" />
         <h1 className="rd-large">Perfil</h1>
-        <section className="rd-profile-card" aria-label="Tu cuenta">
-          <img src={data.user.image ? `https://res.cloudinary.com/${CLOUDINARY_NAME}/image/upload/f_auto,q_auto,w_200/${data.user.image}` : "/Avatar.png"} alt="" />
-          <span className="rd-row-text"><b>{data.user.name}</b><small>{data.user.email}</small></span>
-          <button type="button" className="rd-btn tint" style={{ minHeight: 36, padding: "0 14px" }} onClick={() => setModalEdit(true)}>Editar</button>
+        <section className="rd-me" aria-label="Tu cuenta">
+          <button type="button" className="rd-me-avatar" onClick={() => setModalEdit(true)} aria-label="Cambiar foto o datos">
+            <img src={data.user.image ? `https://res.cloudinary.com/${CLOUDINARY_NAME}/image/upload/f_auto,q_auto,w_240/${data.user.image}` : "/Avatar.png"} alt="" />
+            <span className="rd-me-avatar-edit" aria-hidden="true"><FiEdit2 /></span>
+          </button>
+          <h2>{data.user.name}</h2>
+          <p><FiMail aria-hidden="true" />{data.user.email}</p>
+          <button type="button" className="rd-btn tint" onClick={() => setModalEdit(true)}>Editar perfil</button>
         </section>
         {!canManagePremium && (
-          <section className="rd-plan-card" aria-label="Tu plan">
-            <small>Tu plan</small>
-            <b>{premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Gratuito"}</b>
-            <p>Con Premium, cada hogar admite más miembros, más recetas y más fotos de productos.</p>
+          <section className="rd-plan-box" aria-label="Tu plan">
+            <header>
+              <span className="rd-plan-icon" aria-hidden="true"><FaCrown /></span>
+              <div><small>Tu plan</small><b>{premiumHomes?.effective_plan === "APP_OWNER" ? "App Owner" : premiumHomes?.effective_plan === "PREMIUM" ? "Premium" : "Gratuito"}</b></div>
+            </header>
+            <p>Esto es lo que admite cada hogar. Con Premium, mucho más:</p>
+            <ul className="rd-plan-limits">
+              {PLAN_LIMITS.map((limit) => <li key={limit.label}><b>{limit.free}</b><span>{limit.label}</span><small>Premium: {limit.premium}</small></li>)}
+            </ul>
           </section>
         )}
         <div className="notapp-profile-grid">
-      {canManagePremium && <section className="notapp-profile-plan">
+      {canManagePremium && <section className="notapp-profile-plan rd-card-section">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold text-gray-950">Plan</h2>
@@ -284,22 +302,22 @@ export default function Profile() {
         )}
       </section>}
         </div>
-        <section className="notapp-profile-invitations" id="invitaciones">
-          <header><div><h2 id="invitations">Invitaciones</h2><p>Únete a los hogares que comparten contigo.</p></div><span>{data.user.invitations?.length || 0}</span></header>
-          <div className="notapp-invitation-list">
-            {!data.user.invitations?.length ? <div className="notapp-account-empty"><h3>Todo al día</h3><p>No tienes invitaciones pendientes.</p></div> : data.user.invitations.map((invitation) => <CardInvitation key={invitation.id} data={invitation} />)}
-          </div>
-        </section>
-        <section className="notapp-profile-tutorial">
-          <div><h2>¿Quieres repasar cómo funciona?</h2><p>Vuelve al tutorial y practica en su hogar de prueba.</p></div>
-          <ButtonSecondary type="button" onClick={() => { localStorage.setItem(ONBOARDING_REPLAY_KEY, "true"); window.dispatchEvent(new Event("notapp:onboarding:replay")); navigate("/home"); }}>Ver tutorial</ButtonSecondary>
-        </section>
-        <nav className="rd-links" aria-label="Información legal"><Link to="/privacidad">Privacidad</Link><Link to="/cookies">Cookies</Link></nav>
-        <button type="button" className="rd-btn danger" style={{ width: "100%" }} onClick={async () => { await tryLogout(userContext?.id); await refetchUser(); navigate("/login", { replace: true }); }}>Cerrar sesión</button>
-        <section className="notapp-profile-danger">
-          <div><h2>Eliminar cuenta</h2><p>Borra tu perfil y tus datos personales. Los hogares compartidos se quedan con otro propietario; los hogares donde estás solo se eliminan. Te enviaremos un correo de confirmación.</p></div>
-          <ButtonSecondary type="button" onClick={() => setModalDeleteAccount(true)}>Eliminar cuenta</ButtonSecondary>
-        </section>
+        {data.user.invitations?.length > 0 && (
+          <section className="rd-invites-section" id="invitaciones" aria-labelledby="invitations">
+            <h2 className="rd-section-title" id="invitations">Invitaciones <span className="rd-accordion-count">{data.user.invitations.length}</span></h2>
+            <div className="notapp-invitation-list">{data.user.invitations.map((invitation) => <CardInvitation key={invitation.id} data={invitation} />)}</div>
+          </section>
+        )}
+        <button type="button" className="rd-tutorial-card" onClick={() => { localStorage.setItem(ONBOARDING_REPLAY_KEY, "true"); window.dispatchEvent(new Event("notapp:onboarding:replay")); navigate("/home"); }}>
+          <span className="rd-tutorial-icon" aria-hidden="true"><FiBookOpen /></span>
+          <span className="rd-row-text"><b>Repasar el tutorial</b><small>Practica en un hogar de prueba, sin tocar tus listas.</small></span>
+          <FiChevronRight aria-hidden="true" className="rd-chev" />
+        </button>
+        <button type="button" className="rd-logout" onClick={async () => { await tryLogout(userContext?.id); await refetchUser(); navigate("/login", { replace: true }); }}><FiLogOut aria-hidden="true" />Cerrar sesión</button>
+        <footer className="rd-profile-foot">
+          <nav className="rd-links" aria-label="Información legal"><Link to="/privacidad">Privacidad</Link><Link to="/cookies">Cookies</Link></nav>
+          <button type="button" className="rd-delete-account" onClick={() => setModalDeleteAccount(true)}>Eliminar mi cuenta</button>
+        </footer>
       </main>
       {modalEdit && (
         <ModalEditProfile

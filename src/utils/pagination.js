@@ -11,3 +11,7 @@ export const getPaginatedRows = (data) => {
 export const getPaginationMeta = (data) => {
   return data?.pagination || data?.data?.pagination || {};
 };
+
+// "Cargar más": cuántas filas pedir. Vuelve al principio cuando cambian los filtros (key).
+export const currentLimit = (state, key, step) => (state.key === key ? state.n : step);
+export const nextLimit = (state, key, step) => ({ key, n: currentLimit(state, key, step) + step });

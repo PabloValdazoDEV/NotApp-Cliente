@@ -92,7 +92,7 @@ const buildSteps = ({ onboarding, tutorialHomeId, tutorialListId }) => {
       route: "/home",
       target: "home-card",
       title: "Entra en un hogar",
-      text: "Cada fila te lleva a un hogar. La estrella lo deja arriba y «Editar» sirve para ordenarlos. Para practicar usaremos un hogar Tutorial separado del trabajo real.",
+      text: "Cada fila te lleva a un hogar. La estrella lo deja arriba y, si mantienes pulsado un hogar, puedes moverlo de sitio. Para practicar usaremos un hogar Tutorial separado del trabajo real.",
     },
     tutorialHomeId && {
       id: "tutorial-home",

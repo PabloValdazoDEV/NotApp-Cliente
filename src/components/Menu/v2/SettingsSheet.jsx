@@ -1,8 +1,9 @@
 // Ajustes del menú: tipos de comida y personas de casa sin cuenta.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { MdArrowDownward, MdArrowUpward, MdDeleteOutline } from "react-icons/md";
+import { MdDeleteOutline, MdDragIndicator } from "react-icons/md";
+import SwipeRow from "../../Shopping/SwipeRow";
 import ModalFrame from "../../Modal/ModalFrame";
 import {
   createDiner, createMealType, deleteDiner, deleteMealType, reorderMealTypes, updateDiner, updateMealType,
@@ -13,7 +14,7 @@ import { PreferencesEditor } from "./PreferencesEditor";
 
 const TABS = [
   { id: "types", label: "Comidas" },
-  { id: "people", label: "Personas de casa" },
+  { id: "people", label: "Personas" },
   { id: "ai", label: "Para la IA" },
 ];
 
@@ -33,59 +34,101 @@ function useAction(homeId) {
 function MealTypesTab({ homeId, mealTypes, action, disabled }) {
   const [name, setName] = useState("");
   const [time, setTime] = useState("");
+  const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(null);
+  const [dragId, setDragId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  const drag = useRef(null);
 
-  const move = (index, delta) => {
+  const saveOrder = (ids) => action.mutate({ run: () => reorderMealTypes(homeId, ids) });
+  const moveTo = (sourceId, targetId) => {
     const ids = mealTypes.map((type) => type.id);
-    const [id] = ids.splice(index, 1);
-    ids.splice(index + delta, 0, id);
-    action.mutate({ run: () => reorderMealTypes(homeId, ids) });
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, sourceId);
+    saveOrder(ids);
+  };
+  // Arrastrar desde ⋮⋮ para ordenar; con el teclado, flechas arriba y abajo.
+  const onGripDown = (event, type) => {
+    if (disabled || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: type.id, y: event.clientY, row: event.currentTarget.closest("[data-meal-row]") };
+    setDragId(type.id);
+  };
+  const onGripMove = (event) => {
+    const current = drag.current;
+    if (!current) return;
+    current.row.style.transform = `translateY(${event.clientY - current.y}px)`;
+    const target = document.elementsFromPoint(event.clientX, event.clientY)
+      .map((element) => element.closest("[data-meal-row]"))
+      .find((element) => element && element.dataset.mealRow !== current.id);
+    setOverId(target?.dataset.mealRow || null);
+    current.target = target?.dataset.mealRow || null;
+  };
+  const onGripUp = () => {
+    const current = drag.current;
+    if (!current) return;
+    current.row.style.transform = "";
+    if (current.target) moveTo(current.id, current.target);
+    drag.current = null;
+    setDragId(null);
+    setOverId(null);
+  };
+  const onGripKey = (event, index) => {
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const target = mealTypes[index + (event.key === "ArrowUp" ? -1 : 1)];
+    if (target) moveTo(mealTypes[index].id, target.id);
   };
   const add = (event) => {
     event.preventDefault();
     if (!name.trim()) return;
     action.mutate(
       { run: () => createMealType(homeId, { name: name.trim(), default_time: time || null }), success: `«${name.trim()}» añadida` },
-      { onSuccess: () => { setName(""); setTime(""); } },
+      { onSuccess: () => { setName(""); setTime(""); setAdding(false); } },
     );
   };
 
   return (
     <div className="mn-sheet">
-      <p className="mn-help">Pon el nombre y la hora que uséis en casa. Las desactivadas no aparecen en el menú, pero conservan sus platos.</p>
-      <div className="mn-settings-list">
+      <div className="rd-sg-box rd-meal-list">
         {mealTypes.map((type, index) => (
-          <div key={type.id}>
-            <div className={`mn-type-row${type.active ? "" : " is-off"}`}>
-              <input
-                type="text"
-                aria-label={`Nombre de ${type.name}`}
-                defaultValue={type.name}
-                maxLength={40}
-                disabled={disabled}
-                onBlur={(event) => {
-                  const value = event.target.value.trim();
-                  if (!value) { event.target.value = type.name; return; }
-                  if (value !== type.name) action.mutate({ run: () => updateMealType(type.id, { name: value }) });
-                }}
-              />
-              <input
-                type="time"
-                aria-label={`Hora de ${type.name}`}
-                defaultValue={type.default_time || ""}
-                disabled={disabled}
-                onBlur={(event) => {
-                  const value = event.target.value || null;
-                  if (value !== (type.default_time || null)) action.mutate({ run: () => updateMealType(type.id, { default_time: value }) });
-                }}
-              />
-              <Switch checked={type.active} label={`Mostrar ${type.name} en el menú`} disabled={disabled} onChange={(active) => action.mutate({ run: () => updateMealType(type.id, { active }) })} />
-              <button type="button" className="mn-icon" aria-label={`Subir ${type.name}`} disabled={disabled || index === 0} onClick={() => move(index, -1)}><MdArrowUpward /></button>
-              <button type="button" className="mn-icon" aria-label={`Bajar ${type.name}`} disabled={disabled || index === mealTypes.length - 1} onClick={() => move(index, 1)}><MdArrowDownward /></button>
-              <button type="button" className="mn-icon" aria-label={`Quitar ${type.name}`} disabled={disabled} onClick={() => setConfirming(type.id)}><MdDeleteOutline /></button>
-            </div>
+          <div key={type.id} data-meal-row={type.id} className={`rd-meal-wrap${dragId === type.id ? " is-dragging" : ""}${overId === type.id ? " is-over" : ""}`}>
+            <SwipeRow disabled={disabled || Boolean(dragId)} actions={[{ label: "Quitar", className: "is-red", icon: <MdDeleteOutline aria-hidden="true" />, onClick: () => setConfirming(type.id) }]}>
+              <div className={`rd-meal-row${type.active ? "" : " is-off"}`}>
+                <button type="button" className="rd-meal-grip" aria-label={`Mover ${type.name}. Usa las flechas arriba y abajo.`} disabled={disabled} onPointerDown={(event) => onGripDown(event, type)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={onGripUp} onKeyDown={(event) => onGripKey(event, index)}><MdDragIndicator aria-hidden="true" /></button>
+                <input
+                  type="text"
+                  className="rd-meal-name"
+                  aria-label={`Nombre de ${type.name}`}
+                  defaultValue={type.name}
+                  maxLength={40}
+                  disabled={disabled}
+                  onBlur={(event) => {
+                    const value = event.target.value.trim();
+                    if (!value) { event.target.value = type.name; return; }
+                    if (value !== type.name) action.mutate({ run: () => updateMealType(type.id, { name: value }) });
+                  }}
+                />
+                <input
+                  type="time"
+                  className="rd-meal-time"
+                  aria-label={`Hora de ${type.name}`}
+                  defaultValue={type.default_time || ""}
+                  disabled={disabled}
+                  onBlur={(event) => {
+                    const value = event.target.value || null;
+                    if (value !== (type.default_time || null)) action.mutate({ run: () => updateMealType(type.id, { default_time: value }) });
+                  }}
+                />
+                <Switch checked={type.active} label={`Mostrar ${type.name} en el menú`} disabled={disabled} onChange={(active) => action.mutate({ run: () => updateMealType(type.id, { active }) })} />
+              </div>
+            </SwipeRow>
             {confirming === type.id && (
-              <div className="mn-banner" style={{ marginBottom: 8 }}>
+              <div className="mn-banner rd-meal-confirm">
                 <span>¿Quitar «{type.name}»? Si tiene platos guardados, se oculta y los platos se conservan.</span>
                 <div className="mn-bottom-row">
                   <button type="button" className="mn-secondary" onClick={() => setConfirming(null)}>Cancelar</button>
@@ -98,12 +141,17 @@ function MealTypesTab({ homeId, mealTypes, action, disabled }) {
             )}
           </div>
         ))}
+        {adding ? (
+          <form className="rd-meal-row rd-meal-new" onSubmit={add}>
+            <input className="rd-meal-name" aria-label="Nombre de la nueva comida" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Almuerzo" maxLength={40} disabled={disabled} autoFocus />
+            <input className="rd-meal-time" type="time" aria-label="Hora de la nueva comida" value={time} onChange={(event) => setTime(event.target.value)} disabled={disabled} />
+            <button type="submit" className="rd-sr-inline-btn" disabled={disabled || !name.trim()}>Añadir</button>
+          </form>
+        ) : (
+          <button type="button" className="rd-sr rd-sr-link rd-meal-add" disabled={disabled} onClick={() => setAdding(true)}>＋ Añadir comida</button>
+        )}
       </div>
-      <form className="mn-inline-form" onSubmit={add}>
-        <input className="mn-input" aria-label="Nombre de la nueva comida" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej.: Almuerzo, Recena…" maxLength={40} disabled={disabled} />
-        <input className="mn-input" style={{ width: 110, flex: "0 0 110px" }} type="time" aria-label="Hora de la nueva comida" value={time} onChange={(event) => setTime(event.target.value)} disabled={disabled} />
-        <button type="submit" className="mn-secondary" disabled={disabled || !name.trim()}>Añadir</button>
-      </form>
+      <p className="mn-help">Toca el nombre o la hora para cambiarlos. Arrastra ⋮⋮ para ordenar y desliza una comida a la izquierda para quitarla. Las apagadas no salen en el menú, pero guardan sus platos.</p>
     </div>
   );
 }
@@ -184,7 +232,7 @@ export default function SettingsSheet({ homeId, setup, people, isOnline, onClose
   const { limits } = setup;
 
   return (
-    <ModalFrame title="Ajustes del menú" onClose={onClose} width="620px">
+    <ModalFrame title="Ajustes del menú" onClose={onClose} width="620px" sheet cancelLabel="Cerrar" detent="expand" className="rd-settings-sheet">
       <div className="mn-sheet">
         <div className="mn-tabs" role="tablist" style={{ maxWidth: "none", gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaUserGroup } from "react-icons/fa6";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHome, deleteHome } from "../api/home";
 import { deleteMember, updateMember } from "../api/member";
 import { useAtomValue } from "jotai";
@@ -15,12 +15,13 @@ import { filterParamsItems } from "../api/item";
 import { filterParamsList } from "../api/list";
 import CardList from "../components/Cards/CardList";
 import ModalList from "../components/Modal/ModalList";
-import Pagination from "../components/Pagination/Pagination";
+import LoadMore from "../components/Pagination/LoadMore";
+import PhotoViewer from "../components/Modal/PhotoViewer";
 import ButtonSecondary from "../components/Buttons/ButtonSecondary";
 import ModalEditHogar from "../components/Modal/ModalEditHogar";
 import HogarMembers from "./HogarMembers";
 import ModalImportItems from "../components/Modal/ModalImportItems";
-import { getPaginatedRows } from "../utils/pagination";
+import { currentLimit, getPaginatedRows, getPaginationMeta, nextLimit } from "../utils/pagination";
 import { ListSkeleton, PageSkeleton } from "../components/Skeleton/Skeleton";
 import { CATEGORY_LABELS } from "../constants/categories";
 import { SUPERMARKET_LABELS } from "../constants/supermarkets";
@@ -36,6 +37,9 @@ import ModalFrame from "../components/Modal/ModalFrame";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { buildProductsExportPrompt } from "../utils/chatgpt";
 import MenuV2 from "./MenuV2";
+
+const LIST_STEP = 20;
+const ITEM_STEP = 30;
 
 const getListStatus = (list) => {
   const itemsList = list.itemsList || [];
@@ -136,6 +140,10 @@ export default function Hogar() {
   const [listSearchValue, setListSearchValue] = useState(
     searchParams.get("title") || ""
   );
+  const [listLimit, setListLimit] = useState({ key: "", n: LIST_STEP });
+  const [itemLimit, setItemLimit] = useState({ key: "", n: ITEM_STEP });
+  const [showDoneLists, setShowDoneLists] = useState(false);
+  const [homePhotoOpen, setHomePhotoOpen] = useState(false);
 
   const setHogarSection = useCallback((section) => {
     setProductSearchValue("");
@@ -294,61 +302,60 @@ export default function Hogar() {
     };
   }, [setHogarSection]);
 
-  // Mutations with Data
-
+  // Listas y productos del hogar. Se piden con useQuery para que, al refrescar,
+  // se sigan viendo los datos anteriores hasta que lleguen los nuevos (sin parpadeo).
+  const listKey = elementParams.title;
+  const listPageSize = currentLimit(listLimit, listKey, LIST_STEP);
   const {
-    mutate: mutateFilterParamsItem,
-    data: dataParamsMutateItem,
-    isPending: isLoadingParamsMutateItem,
-    // error: errorParamsMutate,
-  } = useMutation({
-    mutationFn: (params) => filterParamsItems({ ...params, id_home: hogar_id }),
-    onSuccess: (data) => {
-      if (data.success === false) {
-        if (navigator.onLine) toast.error(data.message);
-        return;
-      }
-      queryClient.invalidateQueries();
-    },
-  });
-
-  const {
-    mutate: mutateFilterParamsList,
     data: dataParamsMutateList,
-    isPending: isLoadingParamsMutateList,
-    // error: errorParamsMutate,
-  } = useMutation({
-    mutationFn: (params) => filterParamsList({ ...params, id_home: hogar_id }),
-    onSuccess: (data) => {
-      if (data.success === false) {
-        if (navigator.onLine) toast.error(data.message);
-        return;
-      }
-      queryClient.invalidateQueries();
+    isLoading: isLoadingParamsMutateList,
+    isPlaceholderData: listsLoadingMore,
+    error: listsError,
+    refetch: refetchLists,
+  } = useQuery({
+    queryKey: ["homeLists", hogar_id, listKey, listPageSize],
+    enabled: active.listas,
+    placeholderData: keepPreviousData,
+    refetchInterval: active.listas ? 6000 : false,
+    refetchIntervalInBackground: false,
+    retry: 1,
+    queryFn: async () => {
+      const response = await filterParamsList({ page: 1, pageSize: listPageSize, title: listKey, id_home: hogar_id });
+      if (response?.success === false) throw new Error(response.message || "No se han podido cargar las listas");
+      return response;
     },
   });
+
+  const itemKey = [elementParams.name, elementParams.category, elementParams.supermarket].join("|");
+  const itemPageSize = currentLimit(itemLimit, itemKey, ITEM_STEP);
+  const {
+    data: dataParamsMutateItem,
+    isLoading: isLoadingParamsMutateItem,
+    isPlaceholderData: itemsLoadingMore,
+    error: itemsError,
+    refetch: refetchItems,
+  } = useQuery({
+    queryKey: ["homeItems", hogar_id, itemKey, itemPageSize],
+    enabled: active.productos,
+    placeholderData: keepPreviousData,
+    retry: 1,
+    queryFn: async () => {
+      const response = await filterParamsItems({ page: 1, pageSize: itemPageSize, name: elementParams.name, category: elementParams.category, supermarket: elementParams.supermarket, id_home: hogar_id });
+      if (response?.success === false) throw new Error(response.message || "No se han podido cargar los productos");
+      return response;
+    },
+  });
+
+  useEffect(() => {
+    if (listsError && navigator.onLine) toast.error(listsError.message, { id: "home-lists-error" });
+  }, [listsError]);
+  useEffect(() => {
+    if (itemsError && navigator.onLine) toast.error(itemsError.message, { id: "home-items-error" });
+  }, [itemsError]);
 
   useEffect(() => {
     setSearchParams(elementParams, { replace: true });
-    if (elementParams.element === "lista") mutateFilterParamsList(elementParams);
-    else if (elementParams.element === "productos") mutateFilterParamsItem(elementParams);
-  }, [elementParams, mutateFilterParamsItem, mutateFilterParamsList, setSearchParams]);
-
-  useEffect(() => {
-    if (!active.listas) return;
-
-    const refreshLists = () => {
-      mutateFilterParamsList(elementParams);
-    };
-    const intervalId = window.setInterval(refreshLists, 6000);
-
-    window.addEventListener("focus", refreshLists);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", refreshLists);
-    };
-  }, [active.listas, elementParams, mutateFilterParamsList]);
+  }, [elementParams, setSearchParams]);
 
   useEffect(() => {
     if (!active.listas) return;
@@ -452,14 +459,11 @@ export default function Hogar() {
 
   const itemRowsFromServer = getPaginatedRows(dataParamsMutateItem);
   const listRowsFromServer = getPaginatedRows(dataParamsMutateList);
-  const useCachedHomeRows =
-    !navigator.onLine ||
-    dataParamsMutateItem === undefined ||
-    dataParamsMutateItem?.success === false;
-  const useCachedListRows =
-    !navigator.onLine ||
-    dataParamsMutateList === undefined ||
-    dataParamsMutateList?.success === false;
+  const useCachedHomeRows = !navigator.onLine || dataParamsMutateItem === undefined;
+  const useCachedListRows = !navigator.onLine || dataParamsMutateList === undefined;
+  const itemsHaveMore = !useCachedHomeRows && Boolean(getPaginationMeta(dataParamsMutateItem).hasNextPage);
+  const listsHaveMore = !useCachedListRows && Boolean(getPaginationMeta(dataParamsMutateList).hasNextPage);
+  const listsTotal = useCachedListRows ? null : Number(getPaginationMeta(dataParamsMutateList).total);
   const itemRows = useCachedHomeRows
     ? (dataHogar?.items || []).filter((item) =>
         (!elementParams.name || item.name?.toLocaleLowerCase("es").includes(elementParams.name.toLocaleLowerCase("es"))) &&
@@ -531,7 +535,7 @@ export default function Hogar() {
             </div>
           </div>
           <div className="rd-house-title">
-            <span className="rd-home-pic">{dataHogar.image ? <img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataHogar.image}`} alt={`Foto de ${dataHogar.name}`} /> : <MdOutlineHome aria-hidden="true" />}</span>
+            {dataHogar.image ? <button type="button" className="rd-home-pic rd-home-pic-btn" aria-label={`Ver la foto de ${dataHogar.name}`} onClick={() => setHomePhotoOpen(true)}><img src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_200/${dataHogar.image}`} alt="" /></button> : <span className="rd-home-pic"><MdOutlineHome aria-hidden="true" /></span>}
             <div>
               <h1 className="rd-large">{dataHogar.name}</h1>
               <p className="rd-sub">{dataHogar.members?.length || 0} {dataHogar.members?.length === 1 ? "miembro" : "miembros"} · {homePlanBadge.label === "Free" ? "Gratuito" : homePlanBadge.label}</p>
@@ -594,11 +598,7 @@ export default function Hogar() {
                 </div>
               </section>
             ))}
-            <Pagination
-              elementParams={elementParams}
-              setElementParams={setElementParams}
-              dataParamsMutate={dataParamsMutateItem}
-            />
+            <LoadMore hasMore={itemsHaveMore} loading={itemsLoadingMore} onMore={() => setItemLimit((state) => nextLimit(state, itemKey, ITEM_STEP))} label="Ver más productos" />
           </>
         )}
 
@@ -611,26 +611,33 @@ export default function Hogar() {
               const sorted = sortListsForHome(listRows);
               const done = sorted.filter(isListDone);
               const open = sorted.filter((list) => !isListDone(list));
-              const refresh = () => mutateFilterParamsList(elementParams);
+              const refresh = () => refetchLists();
+              // Si faltan listas por cargar, las que quedan son (casi siempre) terminadas.
+              const doneCount = listsHaveMore && listsTotal ? Math.max(listsTotal - open.length, done.length) : done.length;
+              const doneOpen = showDoneLists || Boolean(elementParams.title);
               return <>
                 {open.length > 0 && <><h2 className="rd-group-title">En curso</h2><div className="rd-lists">{open.map((item) => <CardList key={item.id} data={item} onListCreated={refresh} />)}</div></>}
-                {done.length > 0 && <><h2 className="rd-group-title">Terminadas</h2><div className="rd-group" style={{ "--rd-indent": "58px" }}>{done.map((item) => <CardList key={item.id} data={item} compact onListCreated={refresh} />)}</div></>}
+                {doneCount > 0 && (
+                  <section className={`rd-accordion ${doneOpen ? "is-open" : ""}`}>
+                    <button type="button" className="rd-accordion-head" aria-expanded={doneOpen} onClick={() => setShowDoneLists((value) => !value)}>
+                      <span>Terminadas</span><span className="rd-accordion-count">{doneCount}</span><FiChevronDown aria-hidden="true" />
+                    </button>
+                    {doneOpen && done.length > 0 && <div className="rd-group" style={{ "--rd-indent": "58px" }}>{done.map((item) => <CardList key={item.id} data={item} compact onListCreated={refresh} />)}</div>}
+                  </section>
+                )}
+                {(doneOpen || done.length === 0) && <LoadMore hasMore={listsHaveMore} loading={listsLoadingMore} onMore={() => setListLimit((state) => nextLimit(state, listKey, LIST_STEP))} label="Ver más listas" />}
               </>;
             })()}
-            <Pagination
-              elementParams={elementParams}
-              setElementParams={setElementParams}
-              dataParamsMutate={dataParamsMutateList}
-            />
           </>
         )}
 
+        {homePhotoOpen && dataHogar.image && <PhotoViewer src={`https://res.cloudinary.com/${import.meta.env.VITE_NAME_CLOUDINARY}/image/upload/f_auto,q_auto,w_1400/${dataHogar.image}`} alt={`Foto de ${dataHogar.name}`} onClose={() => setHomePhotoOpen(false)} />}
         {exportText && <ModalFrame title="Copiar productos" onClose={() => setExportText("")} className="ux-house-export" footer={<ButtonSecondary onClick={() => setExportText("")}>Cerrar</ButtonSecondary>}><p>No se ha podido acceder al portapapeles. Selecciona el texto y cópialo para usarlo en tu IA.</p><textarea aria-label="Catálogo para copiar" readOnly value={exportText} onFocus={(event) => event.target.select()} /></ModalFrame>}
         {modalCreateList && (
           <ModalList
             onClickClosed={() => {
               setModalCreateList(false);
-              mutateFilterParamsList(elementParams);
+              refetchLists();
             }}
             id_home={hogar_id}
             onCreated={(list) => { if (list?.id) navigate(`/hogar/${hogar_id}/${list.id}/add`); }}
@@ -640,7 +647,7 @@ export default function Hogar() {
           <ModalItem
             onClickClosed={() => {
               setModalCreateItem(false);
-              mutateFilterParamsItem(elementParams);
+              refetchItems();
             }}
           />
         )}
@@ -648,7 +655,7 @@ export default function Hogar() {
           <ModalItem
             onClickClosed={() => {
               setModalEditItem(false);
-              mutateFilterParamsItem(elementParams);
+              refetchItems();
             }}
             data={dataEdit}
           />
@@ -658,7 +665,7 @@ export default function Hogar() {
             imageOnly
             onClickClosed={() => {
               setModalEditItemImage(false);
-              mutateFilterParamsItem(elementParams);
+              refetchItems();
             }}
             data={dataEdit}
           />
@@ -671,7 +678,7 @@ export default function Hogar() {
               setModalImportItems(false);
             }}
             onImported={() => {
-              mutateFilterParamsItem(elementParams);
+              refetchItems();
             }}
           />
         )}

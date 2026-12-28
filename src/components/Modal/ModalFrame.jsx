@@ -40,6 +40,14 @@ export default function ModalFrame({
   mode = "content",
   closeOnBackdrop = false,
   width,
+  // Hoja con «Cancelar · Título · Acción» arriba en vez de la X.
+  // action: { label, form?, onClick?, disabled?, busyLabel? }
+  sheet = false,
+  cancelLabel = "Cancelar",
+  action,
+  // "expand": en el móvil abre a media altura y se estira al tirar hacia arriba
+  // o al hacer scroll en el contenido.
+  detent,
 }) {
   const layerRef = useRef(null);
   const instanceRef = useRef({});
@@ -107,6 +115,11 @@ export default function ModalFrame({
     const panel = layer?.querySelector(".notapp-modal-panel");
     if (!panel) return undefined;
     const media = window.matchMedia("(max-width: 640px)");
+    const expandable = panel.classList.contains("rd-detent");
+    const body = panel.querySelector(".notapp-modal-body");
+    const expand = () => panel.classList.remove("is-half");
+    const onBodyScroll = () => { if (expandable && body.scrollTop > 6) expand(); };
+    if (expandable && body) body.addEventListener("scroll", onBodyScroll, { passive: true });
     let drag = null;
     const reset = () => {
       panel.style.transition = "transform .25s cubic-bezier(.2, .8, .2, 1)";
@@ -126,6 +139,7 @@ export default function ModalFrame({
       const dy = event.touches[0].clientY - drag.y;
       const dx = event.touches[0].clientX - drag.x;
       if (!drag.moving) {
+        if (expandable && panel.classList.contains("is-half") && dy < -10 && Math.abs(dy) > Math.abs(dx)) { expand(); drag = null; return; }
         if (dy < -4 || Math.abs(dx) > Math.max(10, Math.abs(dy))) { drag = null; return; }
         if (dy < 8) return;
         if (drag.body && drag.body.scrollTop > 0) { drag = null; return; }
@@ -141,7 +155,14 @@ export default function ModalFrame({
     const onEnd = () => {
       if (!drag?.moving) { drag = null; return; }
       const speed = drag.dy / Math.max(1, Date.now() - drag.time);
-      if (drag.dy > Math.min(150, panel.offsetHeight * 0.3) || (speed > 0.5 && drag.dy > 40)) {
+      const far = drag.dy > Math.min(150, panel.offsetHeight * 0.3) || (speed > 0.5 && drag.dy > 40);
+      // Estirada a toda la pantalla: el primer gesto hacia abajo la devuelve a media altura.
+      if (far && expandable && !panel.classList.contains("is-half")) {
+        panel.classList.add("is-half");
+        reset();
+        return;
+      }
+      if (far) {
         panel.style.transition = "transform .22s ease-in";
         panel.style.transform = "translateY(105%)";
         layer.style.backgroundColor = "rgba(23, 35, 60, 0)";
@@ -154,6 +175,7 @@ export default function ModalFrame({
     panel.addEventListener("touchend", onEnd);
     panel.addEventListener("touchcancel", reset);
     return () => {
+      if (expandable && body) body.removeEventListener("scroll", onBodyScroll);
       panel.removeEventListener("touchstart", onStart);
       panel.removeEventListener("touchmove", onMove);
       panel.removeEventListener("touchend", onEnd);
@@ -176,15 +198,27 @@ export default function ModalFrame({
       }}
     >
       {mode === "legacy" ? legacyPanel(Children.only(children), busy) : (
-        <div className="notapp-modal-panel" style={width ? { maxWidth: width } : undefined}>
-          <header className="notapp-modal-header">
-            <div>
+        <div className={`notapp-modal-panel${sheet ? " rd-sheet-panel" : ""}${detent === "expand" ? " rd-detent is-half" : ""}`} style={width ? { maxWidth: width } : undefined}>
+          {sheet ? (
+            <header className="notapp-modal-header rd-sheet-head">
+              <button type="button" className="rd-sheet-cancel" onClick={onClose} disabled={busy}>{cancelLabel}</button>
               <h2 id={titleId}>{title}</h2>
-            </div>
-            <button type="button" className="notapp-modal-close" onClick={onClose} disabled={busy} aria-label="Cerrar ventana">
-              <IoMdClose aria-hidden="true" />
-            </button>
-          </header>
+              {action ? (
+                <button type={action.form ? "submit" : "button"} form={action.form} className="rd-sheet-action" onClick={action.onClick} disabled={busy || action.disabled}>
+                  {busy && action.busyLabel ? action.busyLabel : action.label}
+                </button>
+              ) : <span aria-hidden="true" />}
+            </header>
+          ) : (
+            <header className="notapp-modal-header">
+              <div>
+                <h2 id={titleId}>{title}</h2>
+              </div>
+              <button type="button" className="notapp-modal-close" onClick={onClose} disabled={busy} aria-label="Cerrar ventana">
+                <IoMdClose aria-hidden="true" />
+              </button>
+            </header>
+          )}
           <div className="notapp-modal-body">{children}</div>
           {footer && <footer className="notapp-modal-footer">{footer}</footer>}
         </div>

@@ -1,19 +1,20 @@
 import ModalFrame from "./ModalFrame";
 import { useForm } from "react-hook-form";
-import ButtonGeneral from "../Buttons/ButtonGeneral";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import useFilePreview from "../../hooks/useFilePreview";
-import InputGeneral from "../Input/InputGeneral";
-import SelectCategory from "../Input/SelectCategory";
-import SelectSupermarket from "../Input/SelectSupermarket";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { deleteItem, postItem, searchItemImages, updateItem } from "../../api/item";
 import { useParams } from "react-router";
 import ModalGeneral from "./ModalGeneral";
 import toast from "react-hot-toast";
-import { IoMdClose } from "react-icons/io";
-import ButtonSecondary from "../Buttons/ButtonSecondary";
-import ImageSourceInputs from "../Input/ImageSourceInputs";
+import { PhotoPicker, SheetGroup, SheetRow } from "../Sheet/SheetParts";
+import { CATEGORY_LABELS } from "../../constants/categories";
+import { SUPERMARKET_LABELS } from "../../constants/supermarkets";
+import { productPlaceholder } from "../../utils/productPlaceholder";
+import { FiChevronDown } from "react-icons/fi";
+
+const MAX_CATEGORIES = 2;
+const VISIBLE_CATEGORIES = 6;
 
 const getImageSearchRows = (response) => {
   const rows = Array.isArray(response)
@@ -114,29 +115,23 @@ export default function ModalItem({
   const lastImageSearchCriteriaRef = useRef("");
   const imageSearchAttemptRef = useRef(0);
 
+  const formId = useId();
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const {
     handleSubmit,
     register,
-    formState: { errors },
+    formState: { errors, dirtyFields },
     watch,
     setValue,
-  } = useForm();
+  } = useForm({
+    defaultValues: {
+      name: data?.name || initialName,
+      price: data?.price ?? "",
+      description: data?.description || "",
+      is_recurring: isRecurringValue(data?.is_recurring),
+    },
+  });
 
-  useEffect(() => {
-    setValue("name", data?.name || initialName);
-    setValue("price", data?.price);
-    setValue("description", data?.description);
-    setValue("is_recurring", isRecurringValue(data?.is_recurring));
-    setSupermarket(data?.supermarket || "CUALQUIERA");
-  }, [
-    data?.description,
-    data?.is_recurring,
-    data?.name,
-    data?.price,
-    data?.supermarket,
-    initialName,
-    setValue,
-  ]);
 
   useEffect(() => {
     const connection =
@@ -406,269 +401,112 @@ export default function ModalItem({
     });
   };
 
+  const selectedCategories = [categories.first, categories.second, categories.third].filter(Boolean);
+  const originalCategories = (data?.categories || []).filter(Boolean);
+  const toggleCategory = (value) => {
+    let next;
+    if (selectedCategories.includes(value)) next = selectedCategories.filter((category) => category !== value);
+    else if (selectedCategories.length >= MAX_CATEGORIES) { toast(`Elige como máximo ${MAX_CATEGORIES} categorías. Quita una para cambiarla.`, { id: "max-categories" }); return; }
+    else next = [...selectedCategories, value];
+    setCategories({ first: next[0] || null, second: next[1] || null, third: next[2] || null });
+  };
+  const categoryEntries = Object.entries(CATEGORY_LABELS);
+  const visibleCategories = showAllCategories
+    ? categoryEntries
+    : [...categoryEntries.filter(([value]) => selectedCategories.includes(value)), ...categoryEntries.filter(([value]) => !selectedCategories.includes(value))].slice(0, Math.max(VISIBLE_CATEGORIES, selectedCategories.length));
+  const isDirty = Object.keys(dirtyFields).some((field) => field !== "file");
+  const hasChanges = !data || isDirty || Boolean(file?.length) || Boolean(selectedImageUrl) || imageRemoved ||
+    supermarket !== (data?.supermarket || "CUALQUIERA") ||
+    selectedCategories.join("|") !== originalCategories.join("|");
+  const placeholder = productPlaceholder({ name: watchedName || data?.name, categories: selectedCategories });
+  const title = imageOnly ? `Foto de ${data?.name}` : data ? data.name : "Nuevo producto";
+
   return (
     <>
       {!modalDelete && (
-        <ModalFrame title="Producto" onClose={onClickClosed} busy={loadingAnimation} mode="legacy">
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="relative flex max-h-[90vh] w-full max-w-[600px] flex-col rounded-2xl bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-gray-100 p-5">
-              <div>
-                <h2 className="text-xl font-bold text-gray-900">
-                  {imageOnly
-                    ? `Editar foto de ${data?.name}`
-                    : data
-                      ? `Editar ${data?.name}`
-                      : "Crear producto"}
-                </h2>
-                <p className="text-sm text-gray-500">
-                  {imageOnly
-                    ? "Sube, busca, cambia o borra la imagen del producto."
-                    : "Imagen, datos básicos, categorías y supermercado."}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClickClosed}
-                className="rounded-full p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
-                aria-label="Cerrar"
-              >
-                <IoMdClose size={22} />
-              </button>
+        <ModalFrame
+          title={title}
+          onClose={onClickClosed}
+          busy={loadingAnimation}
+          sheet
+          detent={imageOnly ? undefined : "expand"}
+          className="rd-product-sheet"
+          action={{ label: data ? "Guardar" : "Añadir", busyLabel: "Guardando…", form: formId, disabled: !hasChanges }}
+        >
+          <form id={formId} onSubmit={handleSubmit(onSubmit)} className="rd-sheet-form" noValidate>
+            <div data-tour="product-image-search">
+              <PhotoPicker
+                id="product-image"
+                register={register}
+                setValue={setValue}
+                imageUrl={visibleImageUrl}
+                onRemove={() => { setImageRemoved(true); setSelectedImageUrl(""); }}
+                onSearch={onSearchImages}
+                fallback={<span className="rd-pp-letter" style={placeholder.style}>{placeholder.letter}</span>}
+              />
             </div>
+            {(isSearchingImages || imageSearchRows.length > 0) && (
+              <SheetGroup
+                title="Fotos de internet"
+                hint={hasPoorConnection ? "Tu conexión parece lenta: la búsqueda puede tardar." : "Toca una para usarla. Se guarda al pulsar «Guardar»."}
+              >
+                {imageSearchRows.length > 0 ? (
+                  <div className="rd-web-photos">
+                    {imageSearchRows.slice(-6).map((image) => {
+                      const isSelected = selectedImageUrl === image.url;
+                      return (
+                        <button type="button" key={image.url} aria-pressed={isSelected} onClick={() => { setImageRemoved(false); setSelectedImageUrl(image.url); }}>
+                          <img src={image.thumbnailUrl} alt={image.title} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : <p className="rd-sg-empty">Buscando fotos…</p>}
+                {imageSearchRows.length > 0 && <button type="button" className="rd-sr rd-sr-link" onClick={onSearchImages} disabled={isSearchingImages}>{isSearchingImages ? "Buscando…" : "Buscar otras fotos"}</button>}
+              </SheetGroup>
+            )}
 
-            <div className="flex flex-col gap-5 overflow-y-auto p-5">
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <label className="text-sm font-medium text-gray-700">
-                    Imagen del producto
+            {!imageOnly && (
+              <>
+                <SheetGroup>
+                  <SheetRow label="Nombre" htmlFor="name" error={errors.name}>
+                    <input id="name" type="text" placeholder="Obligatorio" autoComplete="off" {...register("name", { required: true, validate: (value) => value.trim().length > 0 })} />
+                  </SheetRow>
+                  <SheetRow label="Descripción" htmlFor="description">
+                    <textarea id="description" rows={1} placeholder="Marca, tamaño…" {...register("description")} />
+                  </SheetRow>
+                  <SheetRow label="Precio" htmlFor="price">
+                    <input id="price" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Opcional" {...register("price")} />
+                    <span className="rd-sr-suffix">€</span>
+                  </SheetRow>
+                </SheetGroup>
+                {errors.name && <p className="rd-sg-error" role="alert">Escribe el nombre del producto.</p>}
+
+                <SheetGroup title={`Categorías · hasta ${MAX_CATEGORIES}`}>
+                  <div className="rd-cat-chips">
+                    {visibleCategories.map(([value, label]) => (
+                      <button type="button" key={value} className="rd-chip" aria-pressed={selectedCategories.includes(value)} onClick={() => toggleCategory(value)}>{label}</button>
+                    ))}
+                    {!showAllCategories && <button type="button" className="rd-chip rd-chip-more" onClick={() => setShowAllCategories(true)}>Más…</button>}
+                  </div>
+                </SheetGroup>
+
+                <SheetGroup>
+                  <SheetRow label="Supermercado" htmlFor="supermarket">
+                    <select id="supermarket" value={supermarket} onChange={(event) => setSupermarket(event.target.value)}>
+                      {Object.entries(SUPERMARKET_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                    <FiChevronDown className="rd-sr-chev" aria-hidden="true" />
+                  </SheetRow>
+                  <label className="rd-sr rd-sr-toggle" htmlFor="is_recurring">
+                    <span className="rd-sr-text"><b>Producto habitual</b><small>Se añade solo al crear una lista con tus productos habituales.</small></span>
+                    <input id="is_recurring" type="checkbox" role="switch" className="rd-switch" {...register("is_recurring")} />
                   </label>
-                  {visibleImageUrl && (
-                    <ButtonSecondary
-                      type="button"
-                      onClick={() => {
-                        setImageRemoved(true);
-                        setSelectedImageUrl("");
-                      }}
-                      className="h-9 px-3 text-red-600 hover:bg-red-50"
-                    >
-                      Borrar
-                    </ButtonSecondary>
-                  )}
-                </div>
-                {visibleImageUrl && (
-                  <div
-                    className="min-h-[180px] rounded-xl border border-gray-200 bg-cover bg-center"
-                    style={{
-                      backgroundImage: `url(${visibleImageUrl})`,
-                    }}
-                  />
-                )}
-                <ImageSourceInputs
-                  id="product-image"
-                  register={register}
-                  setValue={setValue}
-                  className={visibleImageUrl ? "mt-3" : ""}
-                  cameraTour="product-camera"
-                  galleryTour="product-gallery"
-                />
-                <p className="mt-2 text-xs text-gray-500">
-                  Imagen opcional. Formato recomendado: JPG, PNG o WEBP. Peso
-                  recomendado: máximo 2 MB.
-                </p>
-                <div
-                  data-tour="product-image-search"
-                  className="mt-3 rounded-xl border border-gray-200 bg-white p-3"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-800">
-                        Buscar foto en internet
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Usa el nombre, la descripción y el supermercado.
-                      </p>
-                      <p
-                        className={`mt-1 text-xs ${
-                          hasPoorConnection ? "font-semibold text-amber-600" : "text-gray-500"
-                        }`}
-                      >
-                        No se recomienda usar con mala conexión
-                        {hasPoorConnection
-                          ? ". Tu conexión parece lenta o inestable."
-                          : "."}
-                      </p>
-                    </div>
-                    <ButtonSecondary
-                      type="button"
-                      loading={isSearchingImages}
-                      loadingText="Buscando..."
-                      onClick={onSearchImages}
-                      className="h-10 px-4"
-                    >
-                      {hasSearchedImages ? "Buscar otras fotos" : "Buscar fotos"}
-                    </ButtonSecondary>
-                  </div>
-                  {imageSearchData?.success === false && (
-                    <p className="mt-3 text-sm text-gray-500">
-                      Búsqueda pendiente de backend.
-                    </p>
-                  )}
-                  {imageSearchRows.length > 0 && (
-                    <div className="notapp-product-photo-results mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {imageSearchRows.slice(-6).map((image) => {
-                        const isSelected = selectedImageUrl === image.url;
+                </SheetGroup>
 
-                        return (
-                          <button
-                            type="button"
-                            key={image.url}
-                            onClick={() => {
-                              setImageRemoved(false);
-                              setSelectedImageUrl(image.url);
-                            }}
-                            className={`overflow-hidden rounded-lg border bg-white text-left transition hover:scale-[1.02] ${
-                              isSelected
-                                ? "border-(--color-primary) ring-2 ring-(--color-primary)/20"
-                                : "border-gray-200"
-                            }`}
-                          >
-                            <img
-                              src={image.thumbnailUrl}
-                              alt={image.title}
-                              className="aspect-square w-full object-cover"
-                            />
-                            <span className="block truncate px-2 py-1 text-xs text-gray-600">
-                              {isSelected ? "Seleccionada" : image.title}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {!imageOnly && (
-                <>
-                  <div>
-                    {errors.name && (
-                      <p className="mb-2 text-xs text-red-500">
-                        El nombre es obligatorio
-                      </p>
-                    )}
-                    <div className="grid grid-cols-6 gap-3">
-                      <InputGeneral
-                        placeholder="Nombre del producto"
-                        className="col-span-4"
-                        type="text"
-                        id="name"
-                        name="name"
-                        {...register("name", { required: true })}
-                      />
-                      <InputGeneral
-                        placeholder="€"
-                        className="col-span-2"
-                        type="number"
-                        id="price"
-                        name="price"
-                        {...register("price")}
-                        step="0.01"
-                      />
-                    </div>
-                  </div>
-
-                  <textarea
-                    placeholder="Descripción del producto"
-                    className="min-h-24 w-full rounded-lg border border-gray-200 bg-gray-100 px-4 py-3 text-neutral-700 focus:outline-none focus:ring-2 focus:ring-neutral-700"
-                    name="description"
-                    {...register("description")}
-                  />
-
-                  <div className="flex flex-col gap-2">
-                    <h4 className="text-sm font-semibold text-gray-700">
-                      Categorías
-                    </h4>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <SelectCategory
-                        value={categories.first}
-                        onChange={(e) => {
-                          setCategories({ ...categories, first: e });
-                        }}
-                      />
-                      <SelectCategory
-                        value={categories.second}
-                        onChange={(e) => {
-                          setCategories({ ...categories, second: e });
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <h4 className="text-sm font-semibold text-gray-700">
-                      Supermercado
-                    </h4>
-                    <SelectSupermarket
-                      value={supermarket}
-                      onChange={setSupermarket}
-                    />
-                  </div>
-
-                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 transition hover:border-(--color-primary)/40 hover:bg-white">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-5 w-5 cursor-pointer accent-[color:var(--color-primary)]"
-                      {...register("is_recurring")}
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-gray-800">
-                        Producto recurrente
-                      </span>
-                      <span className="mt-1 block text-xs text-gray-500">
-                        Podrás añadirlo automáticamente al crear una nueva lista.
-                      </span>
-                    </span>
-                  </label>
-                </>
-              )}
-            </div>
-
-            <div
-              className={`grid gap-3 border-t border-gray-100 p-5 ${
-                imageOnly ? "grid-cols-2" : data ? "grid-cols-3" : "grid-cols-2"
-              }`}
-            >
-              {data && !imageOnly ? (
-                <ButtonGeneral
-                  type="button"
-                  onClick={() => {
-                    setModalDelete(true);
-                  }}
-                  className="w-full bg-red-500 px-3 text-white hover:bg-red-600"
-                >
-                  Borrar
-                </ButtonGeneral>
-              ) : (
-                null
-              )}
-              <ButtonSecondary
-                type="button"
-                className="w-full px-3"
-                onClick={onClickClosed}
-              >
-                Cancelar
-              </ButtonSecondary>
-              <ButtonGeneral
-                loading={loadingAnimation}
-                type="submit"
-                className="w-full px-3 text-white"
-              >
-                {imageOnly ? "Guardar foto" : data ? "Actualizar" : "Crear producto"}
-              </ButtonGeneral>
-            </div>
+                {data && <SheetGroup><button type="button" className="rd-sr rd-sr-danger" onClick={() => setModalDelete(true)}>Eliminar producto</button></SheetGroup>}
+              </>
+            )}
           </form>
         </ModalFrame>
       )}
