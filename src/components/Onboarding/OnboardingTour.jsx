@@ -15,7 +15,8 @@ import {
 import ButtonGeneral from "../Buttons/ButtonGeneral";
 import ButtonSecondary from "../Buttons/ButtonSecondary";
 
-const ONBOARDING_VERSION = 3;
+// 4: tutorial adaptado al rediseño. Quien ya lo vio lo verá una vez más; no se borra nada (se reutiliza su hogar Tutorial).
+const ONBOARDING_VERSION = 4;
 const ONBOARDING_REPLAY_KEY = "notapp:onboarding:replay";
 const CARD_WIDTH = 360;
 const CARD_ESTIMATED_HEIGHT = 300;
